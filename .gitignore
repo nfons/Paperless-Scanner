@@ -1,9 +1,15 @@
-paperless-scanner.spec
-build/
-dist/paperless-scanner/config.yaml
-dist/
-lib/__pycache__/
-__pycache__/
-tests/__pycache__/
-*.pyc
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+TestResults/
+
+# IDE
+.vs/
 .vscode/settings.json
+.idea/
+*.user
+
+# macOS
+.DS_Store
