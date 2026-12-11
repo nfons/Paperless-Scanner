@@ -5,7 +5,7 @@ using Anthropic.Models.Messages;
 
 namespace PaperlessScanner.Core.Ai;
 
-/// <summary>Anthropic Claude via the official SDK (Messages API).</summary>
+// Anthropic Claude via the official SDK (Messages API).
 public sealed class ClaudeAnalyzer(HttpClient http, string apiKey, string model) : IDocumentAnalyzer
 {
     // Room for the model's thinking as well as the short JSON reply.
@@ -78,7 +78,7 @@ public sealed class ClaudeAnalyzer(HttpClient http, string apiKey, string model)
         _ => throw new AiException($"Claude can't read images of type {mimeType}."),
     };
 
-    /// <summary>Runs an SDK call and turns its failures into messages that can be shown as-is.</summary>
+    // Runs an SDK call and turns its failures into messages that can be shown as-is.
     private async Task<T> RunAsync<T>(Func<Task<T>> call, CancellationToken ct)
     {
         try

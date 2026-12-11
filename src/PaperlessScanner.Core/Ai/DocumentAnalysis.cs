@@ -5,7 +5,7 @@ using PaperlessScanner.Core.Models;
 
 namespace PaperlessScanner.Core.Ai;
 
-/// <summary>What the AI read off the first page. Any part may be missing.</summary>
+// What the AI read off the first page. Any part may be missing.
 public sealed record DocumentSuggestion(
     string? Title,
     DateOnly? Date,
@@ -18,7 +18,7 @@ public sealed record DocumentSuggestion(
     public bool IsEmpty => Title is null && Date is null && Correspondent is null && DocumentType is null && Tags.Count == 0;
 }
 
-/// <summary>Names that already exist in Paperless, so the AI reuses them instead of inventing near-duplicates.</summary>
+// Names that already exist in Paperless, so the AI reuses them instead of inventing near-duplicates.
 public sealed record AnalysisHints(
     IReadOnlyList<string> Correspondents,
     IReadOnlyList<string> DocumentTypes,
@@ -27,20 +27,20 @@ public sealed record AnalysisHints(
     public static AnalysisHints None { get; } = new([], [], []);
 }
 
-/// <summary>An error whose message is safe to show to the user as-is.</summary>
+// An error whose message is safe to show to the user as-is.
 public sealed class AiException(string message, Exception? inner = null) : Exception(message, inner);
 
 public interface IDocumentAnalyzer
 {
     Task<DocumentSuggestion> AnalyzeAsync(byte[] image, string mimeType, AnalysisHints hints, CancellationToken ct = default);
 
-    /// <summary>Checks the key, endpoint and model without spending tokens. Throws <see cref="AiException"/> on failure.</summary>
+    // Checks the key, endpoint and model without spending tokens. Throws AiException on failure.
     Task TestAsync(CancellationToken ct = default);
 }
 
 public interface IDocumentAnalyzerFactory
 {
-    /// <summary>Returns null when no AI provider is configured.</summary>
+    // Returns null when no AI provider is configured.
     IDocumentAnalyzer? Create(AppSettings settings);
 }
 
@@ -111,10 +111,8 @@ public static class SuggestionParser
 
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "yyyy/MM/dd", "yyyy-M-d", "yyyyMMdd"];
 
-    /// <summary>
-    /// Parses a model reply. Tolerates Markdown code fences and chatter around the JSON;
-    /// a reply with no JSON at all is treated as a bare title, which is what small local models tend to produce.
-    /// </summary>
+    /* Parses a model reply, ignoring code fences and text around the JSON.
+       A reply with no JSON is used as the title (small local models do this). */
     public static DocumentSuggestion Parse(string? reply)
     {
         if (string.IsNullOrWhiteSpace(reply))

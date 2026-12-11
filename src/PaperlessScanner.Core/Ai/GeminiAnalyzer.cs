@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace PaperlessScanner.Core.Ai;
 
-/// <summary>Google Gemini via the Generative Language REST API.</summary>
+// Google Gemini via the Generative Language REST API.
 public sealed class GeminiAnalyzer(HttpClient http, string apiKey, string model) : IDocumentAnalyzer
 {
     private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta";

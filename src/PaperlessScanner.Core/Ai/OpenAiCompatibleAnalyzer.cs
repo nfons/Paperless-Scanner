@@ -5,15 +5,13 @@ using System.Text.Json;
 
 namespace PaperlessScanner.Core.Ai;
 
-/// <summary>
-/// Talks to OpenAI's chat completions API, or anything that mimics it (Ollama, LM Studio, vLLM, ...).
-/// </summary>
+// Talks to OpenAI's chat completions API, or anything that mimics it (Ollama, LM Studio, vLLM, ...).
 public sealed class OpenAiCompatibleAnalyzer(HttpClient http, string baseUrl, string? apiKey, string model, string providerName)
     : IDocumentAnalyzer
 {
     private readonly string _baseUrl = NormalizeBaseUrl(baseUrl);
 
-    /// <summary>Accepts a base URL with or without a trailing slash or a pasted "/chat/completions".</summary>
+    // Accepts a base URL with or without a trailing slash or a pasted "/chat/completions".
     public static string NormalizeBaseUrl(string url)
     {
         var trimmed = url.Trim().TrimEnd('/');
@@ -23,9 +21,8 @@ public sealed class OpenAiCompatibleAnalyzer(HttpClient http, string baseUrl, st
 
     public async Task<DocumentSuggestion> AnalyzeAsync(byte[] image, string mimeType, AnalysisHints hints, CancellationToken ct = default)
     {
-        // Deliberately no max_tokens / temperature / response_format: newer OpenAI models reject
-        // some of them and self-hosted servers reject others. The prompt asks for JSON and the
-        // parser is lenient.
+        /* No max_tokens, temperature or response_format: different servers reject
+           different ones. The prompt asks for JSON and the parser is lenient. */
         var body = new
         {
             model,
@@ -150,7 +147,7 @@ public sealed class OpenAiCompatibleAnalyzer(HttpClient http, string baseUrl, st
 
 internal static class AiErrors
 {
-    /// <summary>Pulls the human-readable message out of an OpenAI- or Google-style error body.</summary>
+    // Pulls the human-readable message out of an OpenAI- or Google-style error body.
     public static async Task<string?> ReadMessageAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
