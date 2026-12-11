@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="PaperlessScanner.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.18.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="NAPS2.Images.Skia" Version="1.6.1" />
+    <PackageReference Include="NAPS2.Sdk" Version="1.6.1" />
+  </ItemGroup>
+</Project>
