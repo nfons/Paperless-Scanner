@@ -6,8 +6,7 @@ namespace PaperlessScanner.Core.Scanning;
 
 
 /* A fake scanner service that generates demo pages instead of talking to a real scanner...I want to use this largely for macos testing
-  sucked having to use a real scanner for testing, and I don't have one hooked up to my mac. */
- */
+   sucked having to use a real scanner for testing, and I don't have one hooked up to my mac. */
 public sealed class DemoScannerService : IScannerService
 {
     private int _documentNumber;

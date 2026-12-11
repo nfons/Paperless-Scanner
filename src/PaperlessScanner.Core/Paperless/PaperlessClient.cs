@@ -36,8 +36,8 @@ public interface IPaperlessClient
     Task<PaperlessCatalog> GetCatalogAsync(string url, string token, CancellationToken ct = default);
 
  
-    /// Uploads a document. Correspondent, document type and tag names that don't exist yet
-    /// are created first, since Paperless only accepts their IDs.
+    /* Uploads a document. Correspondents, types and tags that don't exist yet
+       are created first, since Paperless only accepts their IDs. */
     Task UploadAsync(string url, string token, PaperlessUpload upload, CancellationToken ct = default);
 }
 
@@ -65,7 +65,7 @@ public sealed class PaperlessClient(HttpClient http) : IPaperlessClient
         return trimmed;
     }
 
-    /// Validates a Paperless base URL. Returns null if valid, or an error message if invalid.
+    // Validates a Paperless base URL. Returns null if valid, or an error message if invalid.
     public static string? ValidateBaseUrl(string url)
     {
         var normalized = NormalizeBaseUrl(url);

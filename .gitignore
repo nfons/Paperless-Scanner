@@ -13,3 +13,5 @@ TestResults/
 
 # macOS
 .DS_Store
+build/Info.plist
+build/package-macos.sh

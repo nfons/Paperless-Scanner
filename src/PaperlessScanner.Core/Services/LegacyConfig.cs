@@ -2,8 +2,8 @@ using PaperlessScanner.Core.Models;
 
 namespace PaperlessScanner.Core.Services;
 
-/// Reads the flat "key: value" config.yaml from mpython and converts it to the new AppSettings model. This is only used for migration from the old config.yaml to the new config.json.
-/// ill probbaly run this once and then delete it, but I want to keep it around for now in case I need to re-run it.
+/* Reads the flat "key: value" config.yaml from mpython and converts it to the new AppSettings model. This is only used for migration from the old config.yaml to the new config.json.
+   ill probbaly run this once and then delete it, but I want to keep it around for now in case I need to re-run it. */
 public static class LegacyConfig
 {
     // Values shipped in the sample config.yaml; they are not real credentials.

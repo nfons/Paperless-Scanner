@@ -4,9 +4,9 @@ using PaperlessScanner.Core.Models;
 
 namespace PaperlessScanner.Core.Services;
 
-/*  Reads and writes settings.json in the per-user application data folder
- (%APPDATA%\PaperlessScanner on Windows, ~/Library/Application Support/PaperlessScanner on macOS).
- On first run it imports a config.yaml left behind by the old Python app, if one is found. */
+/* Reads and writes settings.json in the per-user application data folder
+   (%APPDATA%\PaperlessScanner on Windows, ~/Library/Application Support/PaperlessScanner on macOS).
+   On first run it imports a config.yaml left behind by the old Python app, if one is found. */
 public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -48,8 +48,8 @@ public sealed class SettingsStore
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
-                // A corrupt or unreadable file shouldn't stop the app from starting;
-                // fall through to defaults and let the user re-enter settings.
+                /* A corrupt or unreadable file shouldn't stop the app from starting;
+                   fall through to defaults. */
             }
 
             return new AppSettings();

@@ -39,7 +39,7 @@ public enum ScanPaperSize
 }
 
 
-/// Everything the app persists between runs
+// Everything the app persists between runs
 public sealed record AppSettings
 {
     public const string DefaultClaudeModel = "claude-opus-5-5";
