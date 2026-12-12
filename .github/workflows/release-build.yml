@@ -4,47 +4,79 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
-    
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-      
-    - name: Set up Python
-      uses: actions/setup-python@v4
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v4
       with:
-        python-version: '3.11'
-        
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install pyinstaller
-    
+        dotnet-version: 10.0.x
+
     - name: Get version from release tag
-      id: get_version
-      run: |
-        VERSION=$(git describe --tags --exact-match 2>/dev/null || echo "v0.0.0")
-        echo "APP_VERSION=${VERSION}" >> $GITHUB_ENV
-        echo "Version is $VERSION"
-        shell: bash
-    - name: Build with PyInstaller
-      run: |
-        pyinstaller app.py -c -F -n paperless-scanner --icon icon.ico -w --clean
-        
-    - name: Create release asset
-      run: |
-        # Create a zip file of the dist directory
-        Compress-Archive -Path "dist\paperless-scanner.exe" -DestinationPath "paperless-scanner-windows.zip"
-        
-    - name: Upload release asset
-      uses: actions/upload-release-asset@v1
+      shell: bash
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        VERSION="${TAG#v}"
+        [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?$ ]] || VERSION="0.0.0"
+        echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Version is $VERSION"
+
+    - name: Run tests
+      run: dotnet test -c Release
+
+    - name: Publish
+      shell: bash
+      run: >
+        dotnet publish src/PaperlessScanner -c Release -r win-x64 --self-contained
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+        -p:EnableCompressionInSingleFile=true -p:Version="$APP_VERSION" -o publish/win-x64
+
+    - name: Create release asset
+      run: Compress-Archive -Path "publish\win-x64\paperless-scanner.exe" -DestinationPath "paperless-scanner-windows.zip"
+
+    - name: Upload release asset
+      shell: bash
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: gh release upload "$TAG" paperless-scanner-windows.zip --clobber
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v4
       with:
-        upload_url: ${{ github.event.release.upload_url }}
-        asset_path: ./paperless-scanner-windows.zip
-        asset_name: paperless-scanner-windows.zip
-        asset_content_type: application/zip 
+        dotnet-version: 10.0.x
+
+    - name: Get version from release tag
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        VERSION="${TAG#v}"
+        [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?$ ]] || VERSION="0.0.0"
+        echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Version is $VERSION"
+
+    - name: Build app bundle
+      run: ./build/package-macos.sh "${{ matrix.rid }}" "$APP_VERSION"
+
+    - name: Upload release asset
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: gh release upload "$TAG" publish/paperless-scanner-macos-*.zip --clobber

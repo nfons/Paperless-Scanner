@@ -1,26 +1,38 @@
-# Makefile for Paperless Scanner Application
+# Paperless Scanner - convenience targets around the dotnet CLI.
+# Requires the .NET 10 SDK (https://dotnet.microsoft.com/download).
 
-# Default target
+APP     := src/PaperlessScanner
+VERSION ?= 0.0.1
+SINGLE  := -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+
 all: build
 
-# Build the executable using PyInstaller
 build:
-	pyinstaller app.py -c -F -n paperless-scanner --icon icon.ico -w --clean
+	dotnet build -c Release
 
-# Clean build artifacts
+test:
+	dotnet test -c Release
+
+run:
+	dotnet run --project $(APP)
+
+# Try the app without a scanner: a pretend device produces sample pages.
+demo:
+	dotnet run --project $(APP) -- --demo
+
+# Single self-contained paperless-scanner.exe in publish/win-x64
+publish-windows:
+	dotnet publish $(APP) -c Release -r win-x64 --self-contained $(SINGLE) -p:Version=$(VERSION) -o publish/win-x64
+
+# "Paperless Scanner.app" for Apple silicon / Intel in publish/ (run on a Mac)
+publish-macos:
+	./build/package-macos.sh osx-arm64 $(VERSION)
+
+publish-macos-intel:
+	./build/package-macos.sh osx-x64 $(VERSION)
+
 clean:
-	rm -rf build/
-	rm -rf dist/
-	rm -rf *.spec
+	dotnet clean -c Release
+	rm -rf publish
 
-# Clean and rebuild
-rebuild: clean build
-
-# Install PyInstaller if not already installed
-install-pyinstaller:
-	pip install pyinstaller
-
-# Full setup: install dependencies and build
-setup: install-pyinstaller build
-
-.PHONY: all build clean rebuild install-pyinstaller setup 
+.PHONY: all build test run demo publish-windows publish-macos publish-macos-intel clean

@@ -1,0 +1,399 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PaperlessScanner.Core.ViewModels"
+             xmlns:scanning="using:PaperlessScanner.Core.Scanning"
+             xmlns:conv="using:PaperlessScanner.Converters"
+             xmlns:sys="using:System"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PaperlessScanner.Views.ScanView"
+             x:DataType="vm:ScanViewModel">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="24,20,24,24" RowSpacing="14">
+
+    <!-- Scanner bar -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+      <ComboBox Grid.Column="0" HorizontalAlignment="Stretch" MaxWidth="460"
+                ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
+                PlaceholderText="No scanner selected"
+                ToolTip.Tip="Scanner">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="scanning:ScannerDevice">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <ic:SymbolIcon Symbol="Print" FontSize="17" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Connection}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <Button Grid.Column="1" Classes="icon" Command="{Binding RefreshDevicesCommand}"
+              ToolTip.Tip="Look for scanners again">
+        <ic:SymbolIcon Symbol="ArrowSync" FontSize="18" Classes.spin="{Binding IsSearchingDevices}" />
+      </Button>
+
+      <ComboBox Grid.Column="2" Width="178" ItemsSource="{Binding Sources}"
+                SelectedItem="{Binding SelectedSource}" ToolTip.Tip="Where the pages are loaded" />
+
+      <Button Grid.Column="3" ToolTip.Tip="Resolution, color and paper size">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ic:SymbolIcon Symbol="Options" FontSize="17" />
+          <TextBlock Text="Quality" />
+        </StackPanel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedRight">
+            <StackPanel Width="250" Spacing="14" Margin="4">
+              <StackPanel>
+                <TextBlock Classes="label" Text="Resolution" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding DpiOptions}"
+                          SelectedItem="{Binding SelectedDpi}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Color" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ColorModes}"
+                          SelectedItem="{Binding SelectedColorMode}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Paper size" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PaperSizes}"
+                          SelectedItem="{Binding SelectedPaperSize}" />
+              </StackPanel>
+              <TextBlock Classes="hint" Margin="0" Text="These choices are remembered for next time." />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+
+      <Button Grid.Column="4" Command="{Binding OpenFileCommand}" ToolTip.Tip="Upload a file you already have">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ic:SymbolIcon Symbol="FolderOpen" FontSize="17" />
+          <TextBlock Text="Open file" />
+        </StackPanel>
+      </Button>
+
+      <Button Grid.Column="5" Classes="accent" Command="{Binding ScanCommand}" MinWidth="110">
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <ic:SymbolIcon Symbol="ScanText" FontSize="17" />
+          <TextBlock Text="{Binding ScanButtonText}" FontWeight="SemiBold" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- Scan in progress -->
+    <Border Grid.Row="1" Classes="notice" IsVisible="{Binding IsScanning}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <ic:SymbolIcon Symbol="SpinnerIos" FontSize="18" Classes="spin" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AccentBrush}" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Text="{Binding ScanStatus}" FontWeight="Medium" />
+          <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" />
+        </StackPanel>
+        <Button Grid.Column="2" Content="Cancel" Command="{Binding ScanCancelCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Result of the last action -->
+    <Border Grid.Row="2" Classes="notice" IsVisible="{Binding HasNotice}"
+            Classes.success="{Binding Notice.IsSuccess, FallbackValue=False}"
+            Classes.warning="{Binding Notice.IsWarning, FallbackValue=False}"
+            Classes.error="{Binding Notice.IsError, FallbackValue=False}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Panel VerticalAlignment="Top" Margin="0,2,0,0">
+          <ic:SymbolIcon Symbol="Info" FontSize="19" Foreground="{DynamicResource AccentBrush}"
+                         IsVisible="{Binding Notice.IsInfo, FallbackValue=False}" />
+          <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="19" Foreground="{DynamicResource SuccessBrush}"
+                         IsVisible="{Binding Notice.IsSuccess, FallbackValue=False}" />
+          <ic:SymbolIcon Symbol="Warning" FontSize="19" Foreground="{DynamicResource WarningBrush}"
+                         IsVisible="{Binding Notice.IsWarning, FallbackValue=False}" />
+          <ic:SymbolIcon Symbol="ErrorCircle" FontSize="19" Foreground="{DynamicResource ErrorBrush}"
+                         IsVisible="{Binding Notice.IsError, FallbackValue=False}" />
+        </Panel>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Notice.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <SelectableTextBlock Text="{Binding Notice.Message}" TextWrapping="Wrap" FontSize="13"
+                               IsVisible="{Binding Notice.HasMessage, FallbackValue=False}" />
+        </StackPanel>
+        <Button Grid.Column="2" Classes="icon" VerticalAlignment="Top" Command="{Binding DismissNoticeCommand}"
+                ToolTip.Tip="Dismiss">
+          <ic:SymbolIcon Symbol="Dismiss" FontSize="15" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Workspace -->
+    <Grid Grid.Row="3" ColumnDefinitions="*,348" ColumnSpacing="18">
+
+      <!-- Preview -->
+      <Border Grid.Column="0" CornerRadius="12" ClipToBounds="True"
+              Background="{DynamicResource CanvasBackgroundBrush}"
+              BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+        <Panel>
+
+          <!-- Nothing scanned yet -->
+          <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Spacing="10" MaxWidth="420" Margin="24">
+            <Border Width="72" Height="72" CornerRadius="36" HorizontalAlignment="Center"
+                    Background="{DynamicResource CardBackgroundBrush}" Margin="0,0,0,6">
+              <ic:SymbolIcon Symbol="DocumentAdd" FontSize="34" Foreground="{DynamicResource AccentBrush}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Classes="h1" Text="Ready to scan" HorizontalAlignment="Center" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center" LineHeight="21"
+                       Text="Load a document and press Scan. You can check the pages and their details here before anything is sent to Paperless-ngx." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,12,0,0">
+              <Button Classes="accent large" Command="{Binding ScanCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ic:SymbolIcon Symbol="ScanText" FontSize="19" />
+                  <TextBlock Text="Scan" />
+                </StackPanel>
+              </Button>
+              <Button Classes="large" Content="Open a file…" Command="{Binding OpenFileCommand}" FontWeight="Normal" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,10,0,0"
+                        IsVisible="{Binding IsSearchingDevices}">
+              <ic:SymbolIcon Symbol="SpinnerIos" FontSize="15" Classes="spin"
+                             Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Classes="muted" FontSize="13" Text="Looking for scanners…" />
+            </StackPanel>
+            <Border Classes="notice warning" Margin="0,10,0,0" IsVisible="{Binding HasNoDevices}">
+              <StackPanel Spacing="8">
+                <TextBlock TextWrapping="Wrap" FontSize="13"
+                           Text="No scanner found. Check that it is switched on and connected by USB or to the same network, then look again." />
+                <Button Content="Look again" Command="{Binding RefreshDevicesCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Scanned pages -->
+          <Grid IsVisible="{Binding HasPages}" RowDefinitions="Auto,*,Auto">
+            <Border Grid.Row="0" Padding="14,8" Background="{DynamicResource CardBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock FontWeight="SemiBold" Text="{Binding SelectedPage.Number, StringFormat='Page {0}', FallbackValue=''}" />
+                  <TextBlock Classes="muted" Text="{Binding PageCountText, StringFormat='of {0}'}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="subtle" Command="{Binding RotatePageCommand}"
+                        ToolTip.Tip="Turn this page a quarter turn clockwise">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="ArrowRotateClockwise" FontSize="17" />
+                    <TextBlock Text="Rotate" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="subtle" Command="{Binding RemovePageCommand}"
+                        ToolTip.Tip="Remove this page from the document">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="Delete" FontSize="17" />
+                    <TextBlock Text="Remove page" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="White" BoxShadow="0 6 24 0 #33000000">
+              <Image Stretch="Uniform"
+                     Source="{Binding SelectedPage.Image, Converter={x:Static conv:BytesToBitmapConverter.Instance}}" />
+            </Border>
+
+            <Border Grid.Row="2" Padding="12,10" Background="{DynamicResource CardBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0"
+                    IsVisible="{Binding HasMultiplePages}">
+              <ListBox Classes="thumbs" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PageItem">
+                    <StackPanel Spacing="4">
+                      <Border Background="White" Width="62" Height="82" BoxShadow="0 1 4 0 #33000000">
+                        <Image Stretch="Uniform"
+                               Source="{Binding Image, Converter={x:Static conv:BytesToBitmapConverter.Instance}, ConverterParameter=160}" />
+                      </Border>
+                      <TextBlock Text="{Binding Number}" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </Grid>
+
+          <!-- An image file opened from disk -->
+          <Border IsVisible="{Binding HasImportedPreview}" Margin="24" HorizontalAlignment="Center"
+                  VerticalAlignment="Center" Background="White" BoxShadow="0 6 24 0 #33000000">
+            <Image Stretch="Uniform"
+                   Source="{Binding ImportedPreview, Converter={x:Static conv:BytesToBitmapConverter.Instance}}" />
+          </Border>
+
+          <!-- A file that can't be previewed (PDF etc.) -->
+          <StackPanel IsVisible="{Binding ShowFileCard}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Spacing="10" MaxWidth="420" Margin="24">
+            <Border Width="72" Height="72" CornerRadius="36" HorizontalAlignment="Center"
+                    Background="{DynamicResource CardBackgroundBrush}">
+              <ic:SymbolIcon Symbol="Document" FontSize="34" Foreground="{DynamicResource AccentBrush}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Classes="h2" Text="{Binding ImportedFileName}" HorizontalAlignment="Center"
+                       TextWrapping="Wrap" TextAlignment="Center" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="This file will be uploaded as it is. Add its details on the right." />
+          </StackPanel>
+        </Panel>
+      </Border>
+
+      <!-- Details -->
+      <Border Grid.Column="1" Classes="card" Padding="0">
+        <DockPanel>
+
+          <!-- Actions -->
+          <Border DockPanel.Dock="Bottom" Padding="20,16,20,20"
+                  BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Spacing="10">
+              <Border Classes="notice" IsVisible="{Binding ShowConnectPrompt}">
+                <StackPanel Spacing="8">
+                  <TextBlock FontWeight="SemiBold" Text="Connect Paperless-ngx" />
+                  <TextBlock FontSize="13" TextWrapping="Wrap"
+                             Text="Add your server address and API token to upload documents." />
+                  <Button Content="Open Settings" Command="{Binding OpenSettingsCommand}" />
+                </StackPanel>
+              </Border>
+
+              <Button Classes="accent large" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      Command="{Binding UploadCommand}" IsVisible="{Binding IsPaperlessConfigured}">
+                <Panel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsUploading}">
+                    <ic:SymbolIcon Symbol="ArrowUpload" FontSize="19" />
+                    <TextBlock Text="Upload to Paperless" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsUploading}">
+                    <ic:SymbolIcon Symbol="SpinnerIos" FontSize="19" Classes="spin" />
+                    <TextBlock Text="Uploading…" />
+                  </StackPanel>
+                </Panel>
+              </Button>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding HasDocument}">
+                <Button Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding SavePdfCommand}" ToolTip.Tip="Keep a copy on this computer">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="Save" FontSize="16" />
+                    <TextBlock Text="Save as PDF" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding DiscardCommand}" ToolTip.Tip="Throw this document away and start over">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="Delete" FontSize="16" />
+                    <TextBlock Text="Discard" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Header -->
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,18,14,0">
+            <TextBlock Classes="h2" Text="Document details" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="subtle" Command="{Binding SuggestCommand}"
+                    IsVisible="{Binding ShowSuggest}"
+                    ToolTip.Tip="Have the AI read the first page and fill these in">
+              <Panel>
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsAnalyzing}">
+                  <ic:SymbolIcon Symbol="Sparkle" FontSize="16" Foreground="{DynamicResource AccentBrush}" />
+                  <TextBlock Text="Suggest" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAnalyzing}">
+                  <ic:SymbolIcon Symbol="SpinnerIos" FontSize="16" Classes="spin" />
+                  <TextBlock Text="Reading…" />
+                </StackPanel>
+              </Panel>
+            </Button>
+          </Grid>
+
+          <Panel>
+          <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" Margin="28" Spacing="8">
+            <ic:SymbolIcon Symbol="TextBulletListSquare" FontSize="30" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="Title, date, correspondent, type and tags appear here once you scan or open a document." />
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasDocument}">
+            <StackPanel Margin="20,10,20,18" Spacing="16">
+
+              <Border Classes="notice" Padding="10,8" IsVisible="{Binding WasSuggested}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ic:SymbolIcon Symbol="Sparkle" FontSize="15" Foreground="{DynamicResource AccentBrush}"
+                                 VerticalAlignment="Center" />
+                  <TextBlock FontSize="12" Text="Filled in by AI. Give it a quick check." VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Title" />
+                <TextBox Text="{Binding Title}" PlaceholderText="For example: Electricity bill March 2026" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Date on the document" />
+                <CalendarDatePicker SelectedDate="{Binding DocumentDate}" HorizontalAlignment="Stretch"
+                                    PlaceholderText="Leave empty to let Paperless decide" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Correspondent" />
+                <AutoCompleteBox Text="{Binding Correspondent}" ItemsSource="{Binding CorrespondentSuggestions}"
+                                 FilterMode="ContainsOrdinal" MinimumPrefixLength="0"
+                                 PlaceholderText="Who it is from" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Document type" />
+                <AutoCompleteBox Text="{Binding DocumentType}" ItemsSource="{Binding DocumentTypeSuggestions}"
+                                 FilterMode="ContainsOrdinal" MinimumPrefixLength="0"
+                                 PlaceholderText="Invoice, letter, receipt…" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Tags" />
+                <ItemsControl ItemsSource="{Binding Tags}" IsVisible="{Binding HasTags}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="sys:String">
+                      <Border Classes="chip">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <TextBlock Text="{Binding}" FontSize="12" VerticalAlignment="Center" />
+                          <Button ToolTip.Tip="Remove tag" CommandParameter="{Binding}"
+                                  Command="{Binding $parent[ItemsControl].((vm:ScanViewModel)DataContext).RemoveTagCommand}">
+                            <ic:SymbolIcon Symbol="Dismiss" FontSize="11" />
+                          </Button>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <AutoCompleteBox x:Name="TagBox" Text="{Binding NewTag}" ItemsSource="{Binding TagSuggestions}"
+                                   FilterMode="ContainsOrdinal" PlaceholderText="Add a tag and press Enter" />
+                  <Button Grid.Column="1" Classes="icon" Command="{Binding AddTagCommand}" ToolTip.Tip="Add tag">
+                    <ic:SymbolIcon Symbol="Add" FontSize="16" />
+                  </Button>
+                </Grid>
+                <TextBlock Classes="hint"
+                           Text="Names that don't exist in Paperless yet are created when you upload." />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

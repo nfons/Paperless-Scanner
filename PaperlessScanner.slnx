@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PaperlessScanner.Core/PaperlessScanner.Core.csproj" />
+    <Project Path="src/PaperlessScanner/PaperlessScanner.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PaperlessScanner.Tests/PaperlessScanner.Tests.csproj" />
+  </Folder>
+</Solution>
