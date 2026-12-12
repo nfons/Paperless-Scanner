@@ -1,122 +1,149 @@
 # Paperless Scanner
 
-A desktop application that streamlines the process of scanning documents and uploading them to Paperless-ngx. I got Tired of having to scan papers, then login to paperless, and then upload, and then delete the scanned doc? This app does it all for you in one seamless workflow.
+[![Unit Tests](https://github.com/nfons/Paperless-Scanner/actions/workflows/test.yml/badge.svg)](https://github.com/nfons/Paperless-Scanner/actions/workflows/test.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](License.md)
 
-Runs on **Windows** and **macOS**.
+A desktop application for Windows and macOS that scans documents and uploads them to [Paperless-ngx](https://docs.paperless-ngx.com/) in a single step.
 
-## Before:
-<img src="docs/images/diagram.png" alt="drawing" width="500"/>
+Without it, adding a paper document to Paperless-ngx means scanning it, signing in to Paperless-ngx, uploading the file, filling in its details, and deleting the local copy. Paperless Scanner replaces that with: scan, review, upload.
 
-## After
-<img src="docs/images/scanner-diagram.png" alt="drawing" width="500"/>
+<img src="docs/images/scan.png" alt="Scan page showing a three-page document with AI-suggested details" width="700"/>
+
+## Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [AI suggestions](#ai-suggestions)
+- [Supported scanners](#supported-scanners)
+- [Building from source](#building-from-source)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
-- **One-click scanning**: pick your scanner, press Scan. Flatbed, document feeder and double-sided scanning, with pages collected into a single PDF
-- **Check before you send**: page preview with thumbnails, rotate and remove pages, scan more pages into the same document
-- **AI-filled details**: an AI model reads the first page and suggests a title, date, correspondent, document type and tags. Works with Anthropic Claude, OpenAI, Google Gemini, or a self-hosted OpenAI-compatible server such as Ollama
-- **Direct Paperless-ngx upload**: details are sent along with the document; correspondents, types and tags that don't exist yet are created for you
-- **Upload existing files** too, or save a scan as a PDF on your computer
-- **Guided settings page**: test your Paperless connection and AI provider before saving, with plain-language error messages
-- **Light and dark themes**
+- **Scanning**: Most Scanners should be supported. AirScan only on macOS
+- **AI-suggested details**: an AI model reads the first page and proposes a title, date, correspondent, document type and tags. Supports Anthropic Claude, OpenAI, Google Gemini, and self-hosted OpenAI-compatible servers such as Ollama.
+- **Paperless-ngx upload**: details are sent with the document. Correspondents, document types and tags that do not exist yet are created automatically. 
+- **Existing files**: upload a PDF or image from disk, or save a scan locally as a PDF.
+- **More to come**
 
-## Screenshots
+### How it changes the workflow
 
-<img src="docs/images/scan.png" alt="Scan page with a three-page document and AI-suggested details" width="700"/>
+| Before | After |
+|---|---|
+| <img src="docs/images/diagram.png" alt="Workflow without Paperless Scanner" width="380"/> | <img src="docs/images/scanner-diagram.png" alt="Workflow with Paperless Scanner" width="380"/> |
+
+### Screenshots
 
 <img src="docs/images/settings.png" alt="Settings page" width="700"/>
 
-<img src="docs/images/scan-dark.png" alt="Scan page, dark theme" width="700"/>
+<img src="docs/images/scan-dark.png" alt="Scan page in the dark theme" width="700"/>
 
 ## Installation
 
-Download the latest build from the [Releases](https://github.com/nfons/Paperless-Scanner/releases) page:
+### Requirements
 
-- **Windows**: `paperless-scanner-windows.zip` – unzip and run `paperless-scanner.exe`
-- **macOS (Apple silicon)**: `paperless-scanner-macos-arm64.zip`
-- **macOS (Intel)**: `paperless-scanner-macos-x64.zip`
+- Windows 10 or later, or macOS (tested in apple arm)
+- A scanner connected by USB(windows) or Wireless (airscan: macOS, windows)
+- A running Paperless-ngx instance
+- Optional, for AI suggestions: an API key for Claude, OpenAI or Google Gemini, or a local model server
 
-The macOS builds are not notarized. The first time, right-click the app and choose **Open**, then confirm.
+### Download
 
-### Prerequisites
+Download the latest build from the [Releases](https://github.com/nfons/Paperless-Scanner/releases) page.
 
-- A scanner connected by USB or on your network
-- A Paperless-ngx instance
-- Optional: a Claude, OpenAI or Google Gemini API key, or a local model server, for AI suggestions
+| Platform | File | Notes |
+|---|---|---|
+| Windows | `paperless-scanner-windows.zip` | Unzip and run `paperless-scanner.exe` |
+| macOS (Apple silicon) | `paperless-scanner-macos-arm64.zip` | See the note below |
 
-### Setup
+The macOS builds are not notarized. On first launch, right-click the app, choose **Open**, and confirm.
+
+## Configuration
 
 1. Open **Settings** in the app.
-2. Enter your Paperless-ngx **server address** (including `http://` or `https://`) and **API token**.
-   In Paperless-ngx, click your user name in the top right, choose **My Profile**, and copy the **API Auth Token**.
-3. Press **Test connection** to make sure it works.
-4. Optional: pick an **AI provider**, enter its key (or endpoint and model for a self-hosted server) and press **Test**.
-5. **Save changes**.
+2. Enter the Paperless-ngx **server address**, including `http://` or `https://`, and an **API token**. To find the token in Paperless-ngx, click your user name in the top right, choose **My Profile**, and copy the **API Auth Token**.
+3. Select **Test connection** to verify the address and token.
+4. Optional: choose an **AI provider**, enter its API key (or the endpoint and model for a self-hosted server), and select **Test**.
+5. Select **Save changes**.
 
-Upgrading from the Python version? If a `config.yaml` sits next to the app, its settings are imported automatically the first time you start it.
+### Migrating from the Python version
 
-## Supported Scanners
+If a `config.yaml` from the earlier Python version is located next to the application, its settings are imported automatically on first start.
 
-| | Windows | macOS |
-|---|---|---|
-| USB scanners | WIA drivers | SANE backends (bundled) |
-| Network scanners | AirScan / eSCL | AirScan / eSCL |
+### Settings location
 
-Every scanner the app can reach shows up in one list; there is no driver to choose.
+| Platform | Path |
+|---|---|
+| Windows | `%APPDATA%\PaperlessScanner\settings.json` |
+| macOS | `~/Library/Application Support/PaperlessScanner/settings.json` |
 
-Tested on Windows with:
-
-### Brother
-- DS940DW
-- DS640
-- RDS740D
-### Epson
-- ES50
-### HP
-- HPPS200
-
-macOS support is new. If your scanner doesn't show up there, please open an issue with the model.
+The file stores the API token and AI key in plain text and is readable by your user account...so be warned
 
 ## Usage
 
-1. **Pick your scanner** in the top bar (the app remembers it).
-2. Choose where the pages are: **Flatbed**, **Feeder**, or **Feeder, both sides**. Resolution, color and paper size are under **Quality**.
-3. Press **Scan**. Press **Scan more pages** to add to the same document.
-4. Check the pages. **Rotate** or **Remove page** if needed.
-5. Review the **document details**. If AI suggestions are on they are filled in for you; edit anything that is off.
-6. Press **Upload to Paperless**.
+1. Select a scanner in the top bar. The application remembers the last one used.
+2. Choose the paper source: **Flatbed**, **Feeder**, or **Feeder, both sides**. Resolution, color mode and paper size are under **Quality**.
+3. Select **Scan**. Use **Scan more pages** to add to the same document.
+4. Review the pages, and use **Rotate** or **Remove page** where needed.
+5. Review the document details. With AI suggestions enabled they are filled in automatically and remain editable.
+6. Select **Upload to Paperless**.
 
-**Open file** uploads a PDF or image you already have instead of scanning.
+To upload a PDF or image that already exists on disk, use **Open file** instead of scanning.
 
-### AI suggestions
+## AI suggestions
 
-Choose one provider in Settings:
+One provider can be selected in Settings.
 
-- **Claude**: needs an API key from the Claude Console (platform.claude.com). Default model `claude-opus-5-5`; `claude-sonnet-5-5` and `claude-haiku-5-5` cost less per scan.
-- **OpenAI**: needs an API key from platform.openai.com. Default model `gpt-4o-mini`.
-- **Google Gemini**: needs an API key from Google AI Studio. Default model `gemini-2.5-pro`.
-- **Self-hosted**: any OpenAI-compatible endpoint and a vision-capable model, for example Ollama at `http://localhost:11434/v1` with `llama3.2-vision`.
+| Provider | Requires | Default model |
+|---|---|---|
+| Claude | API key from the [Claude Console](https://platform.claude.com/) | `claude-opus-5-5` |
+| OpenAI | API key from [platform.openai.com](https://platform.openai.com/) | `gpt-4o-mini` |
+| Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/) | `gemini-2.5-pro` |
+| Self-hosted | An OpenAI-compatible endpoint and a vision-capable model, for example Ollama at `http://localhost:11434/v1` with `llama3.2-vision` | None |
 
-Only the first page of a document is sent to the provider, and only the selected provider's key is stored. Turn off "Suggest details automatically" if you'd rather press **Suggest** yourself.
 
-### Where settings are stored
+Privacy and storage:
 
-- Windows: `%APPDATA%\PaperlessScanner\settings.json`
-- macOS: `~/Library/Application Support/PaperlessScanner/settings.json`
+- Only the first page of a document is sent to the provider.
+- Only the selected provider's key is stored.
 
-The file contains your API token and key in plain text, readable by your user account.
+
+## Supported scanners
+
+Every scanner the application can reach appears in a single list; there is no driver to select.
+
+| Connection | Windows | macOS |
+|---|---|---|
+| USB | WIA drivers | Un-tested |
+| Network | AirScan / eSCL | AirScan only |
+
+Tested on Windows with (*all others should work as well):
+
+| Manufacturer | Models |
+|---|---|
+| Brother | DS940DW, DS640, RDS740D |
+| Epson | ES50 |
+| HP | HPPS200 |
+
+macOS support is new. If a scanner is not detected on macOS, please open an issue and include the model.
 
 ## Building from source
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
-dotnet run --project src/PaperlessScanner            # run the app
-dotnet run --project src/PaperlessScanner -- --demo  # run with a pretend scanner, no hardware needed
+dotnet run --project src/PaperlessScanner            # run the application
+dotnet run --project src/PaperlessScanner -- --demo  # run with a simulated scanner; no hardware needed
 dotnet test                                          # run the tests
 ```
 
-Packaging (also available as `make` targets):
+### Packaging
+
+The same commands are available as `make` targets (`make publish-windows`, `make publish-macos`).
 
 ```bash
 # Windows: a single self-contained paperless-scanner.exe in publish/win-x64
@@ -126,56 +153,43 @@ dotnet publish src/PaperlessScanner -c Release -r win-x64 --self-contained -p:Pu
 ./build/package-macos.sh osx-arm64   # or osx-x64
 ```
 
-Publishing a GitHub release builds and attaches the Windows and macOS packages automatically.
+Publishing a GitHub release builds the Windows and macOS packages and attaches them to the release.
 
-## Project Structure
 
-```
-src/
-├── PaperlessScanner/            # Avalonia UI: windows, pages, styles
-│   ├── Views/                   # MainWindow, ScanView, SettingsView
-│   └── Styles.axaml             # shared look (cards, buttons, notices)
-└── PaperlessScanner.Core/       # everything without a window
-    ├── Scanning/                # scanner access (NAPS2.Sdk), PDF export, demo scanner
-    ├── Ai/                      # Claude / OpenAI / Gemini / self-hosted document analysis
-    ├── Paperless/               # Paperless-ngx REST client
-    ├── Services/                # settings storage, config.yaml import
-    └── ViewModels/              # page logic, unit-tested without a UI
-tests/PaperlessScanner.Tests/    # unit tests + off-screen UI smoke tests
-build/                           # macOS app bundle packaging
-```
-
-The tests render the real window off-screen and save a PNG of each step to `tests/PaperlessScanner.Tests/bin/<config>/net10.0/screenshots`, which is handy when changing the UI.
 
 ## Troubleshooting
 
-**Scanner not detected**:
-- Ensure your scanner is connected and powered on, then press the refresh button next to the scanner list
-- Windows: check that the scanner's WIA driver is installed (it should appear in Windows "Printers & scanners")
-- macOS: allow the app to find devices on your local network when asked; network scanners need AirScan/eSCL enabled
+**The scanner is not detected**
 
-**Upload fails**:
-- Open Settings and press **Test connection**; the message tells you whether the address or the token is the problem
-- Ensure the API token's user is allowed to add documents
+- Confirm the scanner is connected and powered on, then select the refresh button next to the scanner list.
+- Windows: confirm the scanner's WIA driver is installed. The scanner should appear under **Printers & scanners**.
+- macOS: allow the application to find devices on the local network when prompted. Network scanners need AirScan/eSCL enabled.
 
-**AI suggestions not working**:
-- Open Settings and press **Test** in the AI section
-- Self-hosted: make sure the model can read images and the endpoint ends in `/v1`
-- Check that you have API credit left with your provider
+**The upload fails**
 
-### Contributing
+- Open Settings and select **Test connection**. The message indicates whether the address or the token is at fault.
+- Confirm the token's user has permission to add documents.
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly, run unit tests
-5. Submit a pull request
+**AI suggestions do not appear**
+
+- Open Settings and select **Test** in the AI section.
+- Self-hosted: confirm the model accepts images and the endpoint ends in `/v1`.
+- Confirm the provider account has API credit remaining.
+
+## Contributing
+
+Contributions are welcome.
+
+1. Fork the repository and create a feature branch.
+2. Make your changes and add tests where applicable.
+3. Run `dotnet test` and confirm all tests pass.
+4. Open a pull request describing the change.
 
 ## License
 
-Released under GPL v3. See [License.md](License.md) for details.
+Released under the GNU General Public License v3. See [License.md](License.md) for details.
 
 ## Acknowledgments
-- Stackoverflow for bunch of stuff
-- https://github.com/soachishti/pyScanLib for some guidance
-- [NAPS2.Sdk](https://www.naps2.com/sdk) for cross-platform scanning and [Avalonia](https://avaloniaui.net/) for the UI
+
+- [NAPS2.Sdk](https://www.naps2.com/sdk) for cross-platform scanning
+- [pyScanLib](https://github.com/soachishti/pyScanLib) for guidance on the original Python version
