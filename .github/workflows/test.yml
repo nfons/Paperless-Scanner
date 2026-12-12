@@ -3,21 +3,24 @@ name: Unit Tests
 on: [push]
 
 jobs:
-  build:
-    runs-on: windows-latest
+  test:
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10"]
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v4
       with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-    - name: Run Unit Tests
-      run: |
-        python ./tests/run_tests.py
+        dotnet-version: 10.0.x
+    - name: Run tests
+      run: dotnet test -c Release
+    - name: Upload UI screenshots
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: screenshots-${{ matrix.os }}
+        path: tests/PaperlessScanner.Tests/bin/Release/net10.0/screenshots
+        if-no-files-found: ignore
