@@ -8,8 +8,11 @@ using PaperlessScanner.Core.Models;
 
 namespace PaperlessScanner.Core.Scanning;
 
-/* Scanner access through NAPS2.Sdk. Every driver that works on this OS is
-   searched and the results are merged into one list. */
+/* Scanner access through NAPS2.Sdk. ... thank the gods for this:
+
+https://github.com/cyanfish/naps2
+*/
+
 public sealed class Naps2ScannerService : IScannerService, IDisposable
 {
     private const int JpegQuality = 90;
@@ -29,9 +32,8 @@ public sealed class Naps2ScannerService : IScannerService, IDisposable
 
             if (OperatingSystem.IsMacOS())
             {
-                /* NAPS2.Sdk from NuGet has no Apple ImageCapture driver, so on macOS
-                   network scanners use ESCL and USB ones use the bundled SANE backends. */
-                return [(Driver.Escl, "AirScan"), (Driver.Sane, "SANE")];
+                /* NAPS2.Sdk from NuGet only seem to work with airscan. idk why, dont ask me why. too lazy to solve beyond it working */
+                return [(Driver.Escl, "AirScan")];
             }
 
             return [(Driver.Sane, "SANE"), (Driver.Escl, "AirScan")];
@@ -42,6 +44,7 @@ public sealed class Naps2ScannerService : IScannerService, IDisposable
     {
         var channel = Channel.CreateUnbounded<ScannerDevice>();
         var failures = new List<Exception>();
+        var seen = new HashSet<string>();
         var drivers = PlatformDrivers;
 
         var searches = drivers.Select(entry => Task.Run(async () =>
@@ -55,6 +58,11 @@ public sealed class Naps2ScannerService : IScannerService, IDisposable
                     lock (_gate)
                     {
                         _knownDevices[id] = device;
+                        // dedupe dupes list it once per search.
+                        if (!seen.Add(id))
+                        {
+                            continue;
+                        }
                     }
 
                     await channel.Writer.WriteAsync(new ScannerDevice(id, device.Name, entry.Label), ct).ConfigureAwait(false);
@@ -65,7 +73,7 @@ public sealed class Naps2ScannerService : IScannerService, IDisposable
             }
             catch (Exception ex)
             {
-                // One driver being unavailable (no SANE install, WIA service stopped, ...) shouldn't hide the others.
+                // One driver being unavailable  shouldnt hide all.
                 lock (failures)
                 {
                     failures.Add(ex);
