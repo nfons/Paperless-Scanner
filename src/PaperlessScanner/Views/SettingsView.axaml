@@ -1,0 +1,296 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PaperlessScanner.Core.ViewModels"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PaperlessScanner.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+  <DockPanel>
+
+    <!-- Save bar: always in the same place, so saving never means scrolling -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="32,12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" MaxWidth="760">
+        <Panel VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsDirty}">
+            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="You have unsaved changes" VerticalAlignment="Center"
+                       IsVisible="{Binding !HasSaveError}" />
+            <TextBlock Text="{Binding SaveError}" Foreground="{DynamicResource ErrorBrush}"
+                       VerticalAlignment="Center" IsVisible="{Binding HasSaveError}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding JustSaved}">
+            <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="18" Foreground="{DynamicResource SuccessBrush}" />
+            <TextBlock Text="Settings saved" VerticalAlignment="Center" />
+          </StackPanel>
+        </Panel>
+        <Button Grid.Column="1" Content="Discard changes" Command="{Binding DiscardCommand}" />
+        <Button Grid.Column="2" Classes="accent" Content="Save changes" Command="{Binding SaveCommand}"
+                MinWidth="120" HorizontalContentAlignment="Center" FontWeight="SemiBold" />
+      </Grid>
+    </Border>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel MaxWidth="760" Margin="32,26,32,32" Spacing="18">
+
+        <StackPanel Spacing="4" Margin="0,0,0,4">
+          <TextBlock Classes="h1" Text="Settings" />
+          <TextBlock Classes="muted" Text="Connect your Paperless-ngx server and choose how documents get their details." />
+        </StackPanel>
+
+        <!-- 1. Paperless-ngx -->
+        <Border Classes="card">
+          <StackPanel Spacing="18">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border Classes="iconTile">
+                <ic:SymbolIcon Symbol="CloudArrowUp" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Classes="h2" Text="Paperless-ngx" />
+                <TextBlock Classes="muted" FontSize="13" Text="Where your scanned documents are sent." />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel>
+              <TextBlock Classes="label" Text="Server address" />
+              <TextBox Text="{Binding PaperlessUrl}" PlaceholderText="https://paperless.example.com" />
+              <TextBlock Classes="error" Text="{Binding PaperlessUrlError}" IsVisible="{Binding HasPaperlessUrlError}" />
+              <TextBlock Classes="hint"
+                         Text="The address you open Paperless-ngx at in your browser, including http:// or https://" />
+            </StackPanel>
+
+            <StackPanel>
+              <TextBlock Classes="label" Text="API token" />
+              <TextBox Text="{Binding PaperlessToken}" PasswordChar="●" Classes="revealPasswordButton"
+                       PlaceholderText="Paste your token" />
+              <TextBlock Classes="error" Text="{Binding PaperlessTokenError}" IsVisible="{Binding HasPaperlessTokenError}" />
+              <TextBlock Classes="hint"
+                         Text="In Paperless-ngx, click your user name in the top right, choose My Profile, and copy the API Auth Token." />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Button Command="{Binding TestPaperlessCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ic:SymbolIcon Symbol="PlugConnected" FontSize="17" />
+                  <TextBlock Text="Test connection" />
+                </StackPanel>
+              </Button>
+              <Panel Grid.Column="1" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsPaperlessTestRunning}">
+                  <ic:SymbolIcon Symbol="SpinnerIos" FontSize="17" Classes="spin" />
+                  <TextBlock Text="{Binding PaperlessTestMessage}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsPaperlessTestPassed}">
+                  <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="18" Foreground="{DynamicResource SuccessBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding PaperlessTestMessage}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsPaperlessTestFailed}">
+                  <ic:SymbolIcon Symbol="ErrorCircle" FontSize="18" Foreground="{DynamicResource ErrorBrush}"
+                                 VerticalAlignment="Top" />
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding PaperlessTestMessage}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Panel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 2. AI suggestions -->
+        <Border Classes="card">
+          <StackPanel Spacing="18">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border Classes="iconTile">
+                <ic:SymbolIcon Symbol="Sparkle" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Classes="h2" Text="AI suggestions" />
+                <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
+                           Text="Optional. An AI model reads the first page and proposes a title, date, correspondent, type and tags." />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel>
+              <TextBlock Classes="label" Text="Provider" />
+              <ListBox Classes="choice" ItemsSource="{Binding Providers}" SelectedItem="{Binding SelectedProvider}"
+                       Margin="0,0,-8,-8">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{ReflectionBinding Label}" FontWeight="SemiBold" />
+                      <TextBlock Text="{ReflectionBinding Description}" Classes="muted" FontSize="12"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+
+            <!-- Claude -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsClaude}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="Claude API key" />
+                <TextBox Text="{Binding ClaudeApiKey}" PasswordChar="●" Classes="revealPasswordButton"
+                         PlaceholderText="sk-ant-…" />
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                  <TextBlock Classes="hint" Text="Keys come from the Claude Console and are shown only once." VerticalAlignment="Center" Margin="0" />
+                  <HyperlinkButton Content="Create a key" NavigateUri="https://platform.claude.com/settings/keys"
+                                   FontSize="12" Padding="4,2" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Model" />
+                <TextBox Text="{Binding ClaudeModel}" PlaceholderText="claude-opus-5-5" MaxWidth="320"
+                         HorizontalAlignment="Left" MinWidth="320" />
+                <TextBlock Classes="hint"
+                           Text="Leave as it is if unsure. claude-sonnet-5-5 and claude-haiku-5-5 cost less per scan." />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- OpenAI -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsOpenAi}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="OpenAI API key" />
+                <TextBox Text="{Binding OpenAiApiKey}" PasswordChar="●" Classes="revealPasswordButton"
+                         PlaceholderText="sk-…" />
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                  <TextBlock Classes="hint" Text="Keys are shown only once when created." VerticalAlignment="Center" Margin="0" />
+                  <HyperlinkButton Content="Create a key" NavigateUri="https://platform.openai.com/api-keys"
+                                   FontSize="12" Padding="4,2" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Model" />
+                <TextBox Text="{Binding OpenAiModel}" PlaceholderText="gpt-4o-mini" MaxWidth="320"
+                         HorizontalAlignment="Left" MinWidth="320" />
+                <TextBlock Classes="hint" Text="Any model that accepts images. Leave as it is if unsure." />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Gemini -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsGemini}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="Gemini API key" />
+                <TextBox Text="{Binding GeminiApiKey}" PasswordChar="●" Classes="revealPasswordButton"
+                         PlaceholderText="Paste your key" />
+                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                  <TextBlock Classes="hint" Text="Keys come from Google AI Studio." VerticalAlignment="Center" Margin="0" />
+                  <HyperlinkButton Content="Create a key" NavigateUri="https://aistudio.google.com/apikey"
+                                   FontSize="12" Padding="4,2" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Model" />
+                <TextBox Text="{Binding GeminiModel}" PlaceholderText="gemini-2.5-pro" MaxWidth="320"
+                         HorizontalAlignment="Left" MinWidth="320" />
+                <TextBlock Classes="hint" Text="Leave as it is if unsure." />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Self-hosted -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsCustom}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="Endpoint URL" />
+                <TextBox Text="{Binding CustomEndpoint}" PlaceholderText="http://localhost:11434/v1" />
+                <TextBlock Classes="hint"
+                           Text="The OpenAI-compatible base URL of your server. For Ollama on this computer that is http://localhost:11434/v1" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="Model" />
+                <TextBox Text="{Binding CustomModel}" PlaceholderText="llama3.2-vision" MaxWidth="320"
+                         HorizontalAlignment="Left" MinWidth="320" />
+                <TextBlock Classes="hint"
+                           Text="Must be able to read images, for example llama3.2-vision, llava or moondream." />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="API key (optional)" />
+                <TextBox Text="{Binding CustomApiKey}" PasswordChar="●" Classes="revealPasswordButton"
+                         PlaceholderText="Leave empty if your server doesn't need one" />
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Spacing="18" IsVisible="{Binding IsAiOn}">
+              <TextBlock Classes="error" Margin="0" Text="{Binding AiError}" IsVisible="{Binding ShowAiError}" />
+
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <Button Command="{Binding TestAiCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ic:SymbolIcon Symbol="PlugConnected" FontSize="17" />
+                    <TextBlock Text="Test" />
+                  </StackPanel>
+                </Button>
+                <Panel Grid.Column="1" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsAiTestRunning}">
+                    <ic:SymbolIcon Symbol="SpinnerIos" FontSize="17" Classes="spin" />
+                    <TextBlock Text="{Binding AiTestMessage}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsAiTestPassed}">
+                    <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="18" Foreground="{DynamicResource SuccessBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding AiTestMessage}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsAiTestFailed}">
+                    <ic:SymbolIcon Symbol="ErrorCircle" FontSize="18" Foreground="{DynamicResource ErrorBrush}"
+                                   VerticalAlignment="Top" />
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding AiTestMessage}" TextWrapping="Wrap"
+                                         Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </Panel>
+              </Grid>
+
+              <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Suggest details automatically after each scan" FontWeight="Medium" />
+                    <TextBlock Classes="hint" Margin="0,3,0,0"
+                               Text="When off, press Suggest on the scan page whenever you want help. Either way, only the first page is sent to the provider you chose." />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSuggest}" OnContent="" OffContent=""
+                                VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 3. Appearance -->
+        <Border Classes="card">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <Border Classes="iconTile">
+              <ic:SymbolIcon Symbol="DarkTheme" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Classes="h2" Text="Appearance" />
+              <TextBlock Classes="muted" FontSize="13" Text="Light or dark window colors." />
+            </StackPanel>
+            <ComboBox Grid.Column="2" Width="180" VerticalAlignment="Center" ItemsSource="{Binding Themes}"
+                      SelectedItem="{Binding SelectedTheme}" />
+          </Grid>
+        </Border>
+
+        <!-- 4. Where settings live -->
+        <Border Classes="card">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <Border Classes="iconTile" VerticalAlignment="Top">
+              <ic:SymbolIcon Symbol="Document" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+              <TextBlock Classes="h2" Text="Settings file" />
+              <SelectableTextBlock Text="{Binding SettingsFilePath}" Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Classes="hint" Margin="0,3,0,0"
+                         Text="Your token and API key are kept in this file on this computer, readable by your user account." />
+            </StackPanel>
+            <Button Grid.Column="2" VerticalAlignment="Top" Content="Open folder"
+                    Command="{Binding OpenSettingsFolderCommand}" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>
