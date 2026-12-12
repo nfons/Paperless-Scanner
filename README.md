@@ -143,17 +143,14 @@ dotnet test                                          # run the tests
 
 ### Packaging
 
-The same commands are available as `make` targets (`make publish-windows`, `make publish-macos`).
+The same builds are available as `make` targets: `make publish-windows`, and on a Mac `make publish-macos` (Apple silicon) or `make publish-macos-intel`.
 
 ```bash
 # Windows: a single self-contained paperless-scanner.exe in publish/win-x64
 dotnet publish src/PaperlessScanner -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/win-x64
-
-# macOS (run on a Mac): "Paperless Scanner.app" and a zip in publish/
-./build/package-macos.sh osx-arm64   # or osx-x64
 ```
 
-Publishing a GitHub release builds the Windows and macOS packages and attaches them to the release.
+The macOS targets produce `Paperless Scanner.app` and a zip in `publish/`. Publishing a GitHub release builds the Windows and macOS packages and attaches them to the release.
 
 
 

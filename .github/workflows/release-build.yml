@@ -52,8 +52,17 @@ jobs:
   macos:
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
-        rid: [osx-arm64, osx-x64]
+        include:
+        - rid: osx-arm64
+          arch: arm64
+        - rid: osx-x64
+          arch: x64
+    env:
+      APP_NAME: Paperless Scanner
+      RID: ${{ matrix.rid }}
+      ASSET: paperless-scanner-macos-${{ matrix.arch }}.zip
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -70,13 +79,91 @@ jobs:
         VERSION="${TAG#v}"
         [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?$ ]] || VERSION="0.0.0"
         echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+        # Info.plist only accepts plain numbers, so drop any "-beta" style suffix.
+        echo "BUNDLE_VERSION=${VERSION%%-*}" >> "$GITHUB_ENV"
         echo "Version is $VERSION"
 
-    - name: Build app bundle
-      run: ./build/package-macos.sh "${{ matrix.rid }}" "$APP_VERSION"
+    # The runner is Apple silicon, so the tests only run for the matching build.
+    - name: Run tests
+      if: matrix.rid == 'osx-arm64'
+      run: dotnet test -c Release
+
+    - name: Publish
+      run: >
+        dotnet publish src/PaperlessScanner -c Release -r "$RID" --self-contained
+        -p:Version="$APP_VERSION" -o "publish/$RID"
+
+    - name: Create app bundle
+      run: |
+        APP="publish/$APP_NAME.app"
+        mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+        cp -R "publish/$RID/." "$APP/Contents/MacOS/"
+        chmod +x "$APP/Contents/MacOS/paperless-scanner"
+
+        cat > "$APP/Contents/Info.plist" <<PLIST
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>CFBundleName</key>
+          <string>$APP_NAME</string>
+          <key>CFBundleDisplayName</key>
+          <string>$APP_NAME</string>
+          <key>CFBundleIdentifier</key>
+          <string>io.github.nfons.paperless-scanner</string>
+          <key>CFBundleExecutable</key>
+          <string>paperless-scanner</string>
+          <key>CFBundleIconFile</key>
+          <string>AppIcon</string>
+          <key>CFBundlePackageType</key>
+          <string>APPL</string>
+          <key>CFBundleShortVersionString</key>
+          <string>$BUNDLE_VERSION</string>
+          <key>CFBundleVersion</key>
+          <string>$BUNDLE_VERSION</string>
+          <key>LSMinimumSystemVersion</key>
+          <string>12.0</string>
+          <key>LSApplicationCategoryType</key>
+          <string>public.app-category.productivity</string>
+          <key>NSHighResolutionCapable</key>
+          <true/>
+          <key>NSLocalNetworkUsageDescription</key>
+          <string>Paperless Scanner looks for scanners on your network and connects to your Paperless-ngx server.</string>
+          <key>NSBonjourServices</key>
+          <array>
+            <string>_uscan._tcp</string>
+            <string>_uscans._tcp</string>
+          </array>
+        </dict>
+        </plist>
+        PLIST
+        plutil -lint "$APP/Contents/Info.plist"
+
+    # Not fatal: without an .icns the app just shows the generic icon.
+    - name: Add app icon
+      continue-on-error: true
+      run: |
+        ICONSET="$RUNNER_TEMP/AppIcon.iconset"
+        mkdir -p "$ICONSET"
+        sips -s format png src/PaperlessScanner/Assets/icon.ico --out "$RUNNER_TEMP/icon.png"
+        for size in 16 32 128 256 512; do
+          sips -z "$size" "$size" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}.png"
+          sips -z "$((size * 2))" "$((size * 2))" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png"
+        done
+        iconutil -c icns "$ICONSET" -o "publish/$APP_NAME.app/Contents/Resources/AppIcon.icns"
+
+    # Ad-hoc signature: Apple silicon refuses to run unsigned code. This is not notarization,
+    # so Gatekeeper still asks the user to confirm on first launch.
+    - name: Sign app bundle
+      run: |
+        codesign --force --deep --sign - "publish/$APP_NAME.app"
+        codesign --verify --deep --strict "publish/$APP_NAME.app"
+
+    - name: Create release asset
+      run: ditto -c -k --keepParent "publish/$APP_NAME.app" "$ASSET"
 
     - name: Upload release asset
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         TAG: ${{ github.event.release.tag_name }}
-      run: gh release upload "$TAG" publish/paperless-scanner-macos-*.zip --clobber
+      run: gh release upload "$TAG" "$ASSET" --clobber
