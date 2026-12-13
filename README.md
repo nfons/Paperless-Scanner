@@ -60,7 +60,7 @@ Download the latest build from the [Releases](https://github.com/nfons/Paperless
 | Windows | `paperless-scanner-windows.zip` | Unzip and run `paperless-scanner.exe` |
 | macOS (Apple silicon) | `paperless-scanner-macos-arm64.zip` | See the note below |
 
-The macOS builds are not notarized. On first launch, right-click the app, choose **Open**, and confirm.
+**IMPORTANT** The macOS builds are not notarized. On first launch, right-click the app, choose **Open**, and confirm modern macOS might still decline to open. Go to Settings > Privacy and Security and enable the app.
 
 ## Configuration
 
