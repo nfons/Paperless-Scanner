@@ -68,8 +68,12 @@ publish-macos publish-macos-intel:
 	  sips -z $$s $$s publish/icon.png --out "$(MAC_ICONSET)/icon_$${s}x$${s}.png" >/dev/null; \
 	  sips -z $$((s * 2)) $$((s * 2)) publish/icon.png --out "$(MAC_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null; \
 	done && iconutil -c icns "$(MAC_ICONSET)" -o "$(MAC_APP)/Contents/Resources/AppIcon.icns"
-	@# Ad-hoc signature so Apple silicon will run it (not notarized).
-	codesign --force --deep --sign - "$(MAC_APP)"
+	@# Ad-hoc signature so Apple silicon will run it (not notarized). Sign every file under
+	@# Contents/MacOS first (dylibs and the .NET assemblies codesign treats as nested code), then the
+	@# bundle itself. --deep is deprecated and fails on any directory it mistakes for a bundle.
+	find "$(MAC_APP)/Contents/MacOS" -type f ! -name paperless-scanner -exec codesign --force --sign - {} +
+	codesign --force --sign - "$(MAC_APP)"
+	codesign --verify --deep --strict "$(MAC_APP)"
 	rm -rf "$(MAC_ICONSET)" publish/icon.png
 	ditto -c -k --keepParent "$(MAC_APP)" publish/paperless-scanner-macos-$(RID:osx-%=%).zip
 
