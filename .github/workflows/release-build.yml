@@ -154,9 +154,13 @@ jobs:
 
     # Ad-hoc signature: Apple silicon refuses to run unsigned code. This is not notarization,
     # so Gatekeeper still asks the user to confirm on first launch.
+    # Sign every file under Contents/MacOS first (dylibs and the .NET assemblies codesign treats as
+    # nested code), then the bundle. --deep is deprecated and fails on any directory it mistakes
+    # for a bundle. Same steps as `make publish-macos`.
     - name: Sign app bundle
       run: |
-        codesign --force --deep --sign - "publish/$APP_NAME.app"
+        find "publish/$APP_NAME.app/Contents/MacOS" -type f ! -name paperless-scanner -exec codesign --force --sign - {} +
+        codesign --force --sign - "publish/$APP_NAME.app"
         codesign --verify --deep --strict "publish/$APP_NAME.app"
 
     - name: Create release asset

@@ -21,9 +21,4 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="FluentIcons.Avalonia" Version="2.1.345" />
   </ItemGroup>
-
-  <!-- SANE backends for USB scanners; only needed for macOS builds. -->
-  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX')))">
-    <PackageReference Include="NAPS2.Sane.Binaries" Version="1.2.3" />
-  </ItemGroup>
 </Project>
