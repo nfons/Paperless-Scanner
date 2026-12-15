@@ -16,13 +16,23 @@ public sealed record DocumentSuggestion(
     public static DocumentSuggestion Empty { get; } = new(null, null, null, null, []);
 
     public bool IsEmpty => Title is null && Date is null && Correspondent is null && DocumentType is null && Tags.Count == 0;
+
+    // Drops the details the user doesn't want the AI to fill in.
+    public DocumentSuggestion Only(SuggestionFields fields) => new(
+        fields.HasFlag(SuggestionFields.Title) ? Title : null,
+        fields.HasFlag(SuggestionFields.Date) ? Date : null,
+        fields.HasFlag(SuggestionFields.Correspondent) ? Correspondent : null,
+        fields.HasFlag(SuggestionFields.DocumentType) ? DocumentType : null,
+        fields.HasFlag(SuggestionFields.Tags) ? Tags : []);
 }
 
-// Names that already exist in Paperless, so the AI reuses them instead of inventing near-duplicates.
+/* Names that already exist in Paperless, so the AI reuses them instead of inventing
+   near-duplicates, and which details to ask for. */
 public sealed record AnalysisHints(
     IReadOnlyList<string> Correspondents,
     IReadOnlyList<string> DocumentTypes,
-    IReadOnlyList<string> Tags)
+    IReadOnlyList<string> Tags,
+    SuggestionFields Fields = SuggestionFields.All)
 {
     public static AnalysisHints None { get; } = new([], [], []);
 }
@@ -80,15 +90,50 @@ public static class AnalysisPrompt
     public static string Build(AnalysisHints hints)
     {
         var sb = new StringBuilder();
+        var fields = hints.Fields;
+        bool Wants(SuggestionFields field) => fields.HasFlag(field);
+
         sb.AppendLine("Read this document and describe it as JSON with exactly these keys:");
-        sb.AppendLine("- \"title\": a short, human-readable title of at most 60 characters, such as \"Electricity bill March 2026\". No file extension.");
-        sb.AppendLine("- \"date\": the date printed on the document as YYYY-MM-DD, or null if none is visible.");
-        sb.AppendLine("- \"correspondent\": the person or organisation that issued the document, or null.");
-        sb.AppendLine("- \"document_type\": the kind of document (for example Invoice, Letter, Receipt, Contract), or null.");
-        sb.AppendLine("- \"tags\": up to 3 short topical tags as an array of strings; an empty array if unsure.");
-        AppendList(sb, "correspondents", hints.Correspondents);
-        AppendList(sb, "document types", hints.DocumentTypes);
-        AppendList(sb, "tags", hints.Tags);
+        if (Wants(SuggestionFields.Title))
+        {
+            sb.AppendLine("- \"title\": a short, human-readable title of at most 60 characters, such as \"Electricity bill March 2026\". No file extension.");
+        }
+
+        if (Wants(SuggestionFields.Date))
+        {
+            sb.AppendLine("- \"date\": the date printed on the document as YYYY-MM-DD, or null if none is visible.");
+        }
+
+        if (Wants(SuggestionFields.Correspondent))
+        {
+            sb.AppendLine("- \"correspondent\": the person or organisation that issued the document, or null.");
+        }
+
+        if (Wants(SuggestionFields.DocumentType))
+        {
+            sb.AppendLine("- \"document_type\": the kind of document (for example Invoice, Letter, Receipt, Contract), or null.");
+        }
+
+        if (Wants(SuggestionFields.Tags))
+        {
+            sb.AppendLine("- \"tags\": up to 3 short topical tags as an array of strings; an empty array if unsure.");
+        }
+
+        if (Wants(SuggestionFields.Correspondent))
+        {
+            AppendList(sb, "correspondents", hints.Correspondents);
+        }
+
+        if (Wants(SuggestionFields.DocumentType))
+        {
+            AppendList(sb, "document types", hints.DocumentTypes);
+        }
+
+        if (Wants(SuggestionFields.Tags))
+        {
+            AppendList(sb, "tags", hints.Tags);
+        }
+
         sb.Append("Return only the JSON object.");
         return sb.ToString();
     }
