@@ -156,6 +156,43 @@ public class SettingsViewModelTests
     }
 
     [Fact]
+    public void Saved_is_raised_only_when_the_settings_were_written()
+    {
+        var (vm, _) = Create();
+        var saved = 0;
+        vm.Saved += (_, _) => saved++;
+
+        vm.PaperlessUrl = "https://p.example.com";
+        vm.SaveCommand.Execute(null);
+        Assert.Equal(0, saved); // token missing
+
+        vm.PaperlessToken = "tok";
+        vm.SaveCommand.Execute(null);
+        Assert.Equal(1, saved);
+    }
+
+    [Fact]
+    public void Suggestion_fields_start_on_and_can_be_turned_off()
+    {
+        var (vm, settings) = Create(new AppSettings { AiProvider = AiProvider.Claude, ClaudeApiKey = "sk-ant" });
+        Assert.True(vm.SuggestTitle && vm.SuggestDate && vm.SuggestCorrespondent && vm.SuggestDocumentType && vm.SuggestTags);
+        Assert.False(vm.NoSuggestFields);
+
+        vm.SuggestTitle = false;
+        vm.SuggestTags = false;
+        Assert.True(vm.IsDirty);
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(SuggestionFields.Date | SuggestionFields.Correspondent | SuggestionFields.DocumentType,
+            settings.Current.SuggestionFields);
+
+        vm.SuggestDate = false;
+        vm.SuggestCorrespondent = false;
+        vm.SuggestDocumentType = false;
+        Assert.True(vm.NoSuggestFields);
+    }
+
+    [Fact]
     public void Claude_needs_a_key_and_saves_with_the_default_model()
     {
         var (vm, settings) = Create(new AppSettings { AiProvider = AiProvider.OpenAi, OpenAiApiKey = "sk-old" });

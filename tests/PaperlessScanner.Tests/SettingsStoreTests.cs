@@ -16,6 +16,8 @@ public class SettingsStoreTests
             PaperlessToken = "token-123",
             AiProvider = AiProvider.Custom,
             AutoSuggest = false,
+            SuggestDate = false,
+            SuggestTags = false,
             CustomEndpoint = "http://localhost:11434/v1",
             CustomModel = "llava",
             LastScannerId = "Wia:abc",
@@ -39,6 +41,18 @@ public class SettingsStoreTests
 
         Assert.Equal(new AppSettings(), store.Load());
         Assert.False(store.ImportedLegacyConfig);
+    }
+
+    [Fact]
+    public void A_settings_file_from_before_field_toggles_suggests_every_detail()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(dir.File("settings.json"), """{ "aiProvider": "claude", "claudeApiKey": "sk-ant" }""");
+
+        var loaded = new SettingsStore(dir.File("settings.json"), []).Load();
+
+        Assert.Equal(AiProvider.Claude, loaded.AiProvider);
+        Assert.Equal(SuggestionFields.All, loaded.SuggestionFields);
     }
 
     [Fact]

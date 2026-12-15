@@ -117,6 +117,44 @@ public class ScanViewModelTests
     }
 
     [Fact]
+    public async Task Details_turned_off_in_settings_are_not_filled_in()
+    {
+        _scanner.PagesToReturn.Add([1]);
+        var analyzer = new FakeAnalyzer(new DocumentSuggestion(
+            "Electricity bill", new DateOnly(2026, 11, 28), "Northwind Energy", "Invoice", ["utilities"]));
+        var (vm, _) = Create(ConnectedWithAi with { SuggestTitle = false, SuggestCorrespondent = false, SuggestTags = false }, analyzer);
+        await vm.InitializeAsync();
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal("", vm.Title);
+        Assert.Equal("", vm.Correspondent);
+        Assert.Empty(vm.Tags);
+        Assert.Equal(new DateTime(2026, 11, 28), vm.DocumentDate);
+        Assert.Equal("Invoice", vm.DocumentType);
+        Assert.Equal(SuggestionFields.Date | SuggestionFields.DocumentType, analyzer.LastHints!.Fields);
+    }
+
+    [Fact]
+    public async Task With_every_detail_turned_off_the_ai_is_not_used()
+    {
+        _scanner.PagesToReturn.Add([1]);
+        var analyzer = new FakeAnalyzer(new DocumentSuggestion("From AI", null, null, null, []));
+        var (vm, _) = Create(ConnectedWithAi with
+        {
+            SuggestTitle = false, SuggestDate = false, SuggestCorrespondent = false,
+            SuggestDocumentType = false, SuggestTags = false,
+        }, analyzer);
+        await vm.InitializeAsync();
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, analyzer.Calls);
+        Assert.False(vm.IsAiEnabled);
+        Assert.False(vm.SuggestCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task Automatic_suggestions_can_be_turned_off_and_requested_by_hand()
     {
         _scanner.PagesToReturn.Add([1]);

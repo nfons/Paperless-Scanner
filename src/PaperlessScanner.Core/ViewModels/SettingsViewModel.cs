@@ -113,6 +113,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _autoSuggest = true;
 
+    // Which details the AI fills in.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoSuggestFields))]
+    private bool _suggestTitle = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoSuggestFields))]
+    private bool _suggestDate = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoSuggestFields))]
+    private bool _suggestCorrespondent = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoSuggestFields))]
+    private bool _suggestDocumentType = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoSuggestFields))]
+    private bool _suggestTags = true;
+
+    public bool NoSuggestFields =>
+        !SuggestTitle && !SuggestDate && !SuggestCorrespondent && !SuggestDocumentType && !SuggestTags;
+
     [ObservableProperty]
     private string _claudeApiKey = "";
 
@@ -216,7 +240,8 @@ public sealed partial class SettingsViewModel : ObservableObject
                 RaiseValidation();
                 Refresh();
                 break;
-            case nameof(AutoSuggest) or nameof(SelectedTheme):
+            case nameof(AutoSuggest) or nameof(SelectedTheme) or nameof(SuggestTitle) or nameof(SuggestDate)
+                or nameof(SuggestCorrespondent) or nameof(SuggestDocumentType) or nameof(SuggestTags):
                 Refresh();
                 break;
         }
@@ -315,6 +340,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    // Raised after the settings were written, so the window can return to scanning.
+    public event EventHandler? Saved;
+
     private bool CanSave() => IsDirty;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -335,6 +363,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             _settings.Update(settings);
             Load(settings);
             JustSaved = true;
+            Saved?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -370,6 +399,11 @@ public sealed partial class SettingsViewModel : ObservableObject
             PaperlessToken = PaperlessToken.Trim(),
             AiProvider = provider,
             AutoSuggest = AutoSuggest,
+            SuggestTitle = SuggestTitle,
+            SuggestDate = SuggestDate,
+            SuggestCorrespondent = SuggestCorrespondent,
+            SuggestDocumentType = SuggestDocumentType,
+            SuggestTags = SuggestTags,
             ClaudeApiKey = Keep(AiProvider.Claude) ? ClaudeApiKey.Trim() : "",
             ClaudeModel = OrDefault(ClaudeModel, AppSettings.DefaultClaudeModel),
             OpenAiApiKey = Keep(AiProvider.OpenAi) ? OpenAiApiKey.Trim() : "",
@@ -392,6 +426,11 @@ public sealed partial class SettingsViewModel : ObservableObject
             PaperlessToken = settings.PaperlessToken;
             SelectedProvider = Providers.First(p => p.Value == settings.AiProvider);
             AutoSuggest = settings.AutoSuggest;
+            SuggestTitle = settings.SuggestTitle;
+            SuggestDate = settings.SuggestDate;
+            SuggestCorrespondent = settings.SuggestCorrespondent;
+            SuggestDocumentType = settings.SuggestDocumentType;
+            SuggestTags = settings.SuggestTags;
             ClaudeApiKey = settings.ClaudeApiKey;
             ClaudeModel = OrDefault(settings.ClaudeModel, AppSettings.DefaultClaudeModel);
             OpenAiApiKey = settings.OpenAiApiKey;

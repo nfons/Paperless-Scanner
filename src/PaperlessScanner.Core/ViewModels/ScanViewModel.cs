@@ -55,7 +55,7 @@ public sealed partial class ScanViewModel : ObservableObject
         _restoring = false;
 
         IsPaperlessConfigured = current.IsPaperlessConfigured;
-        IsAiEnabled = analyzers.Create(current) is not null;
+        IsAiEnabled = IsAiUsable(current);
         PaperlessState = current.IsPaperlessConfigured ? ConnectionState.Checking : ConnectionState.NotConfigured;
 
         Pages.CollectionChanged += (_, _) => OnDocumentChanged();
@@ -190,7 +190,7 @@ public sealed partial class ScanViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SuggestCommand))]
     private bool _isAnalyzing;
 
-    // True when an AI provider is configured.
+    // True when an AI provider is configured and at least one detail may be suggested.
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SuggestCommand))]
     [NotifyPropertyChangedFor(nameof(ShowSuggest))]
@@ -527,6 +527,9 @@ public sealed partial class ScanViewModel : ObservableObject
 
     // AI suggestions
 
+    private bool IsAiUsable(AppSettings settings) =>
+        settings.SuggestionFields != SuggestionFields.None && _analyzers.Create(settings) is not null;
+
     private bool CanSuggest() => IsAiEnabled && !IsAnalyzing && (HasPages || HasImportedPreview);
 
     // Asks the AI again and replaces whatever is in the fields.
@@ -535,7 +538,9 @@ public sealed partial class ScanViewModel : ObservableObject
 
     private async Task SuggestCoreAsync(bool overwrite)
     {
-        var analyzer = _analyzers.Create(_settings.Current);
+        var settings = _settings.Current;
+        var fields = settings.SuggestionFields;
+        var analyzer = fields == SuggestionFields.None ? null : _analyzers.Create(settings);
         var image = Pages.Count > 0 ? Pages[0].Image : ImportedPreview;
         if (analyzer is null || image is null)
         {
@@ -550,8 +555,8 @@ public sealed partial class ScanViewModel : ObservableObject
         {
             var small = await Task.Run(() => _tools.Downscale(image, AiImageMaxSide), ct);
             var hints = new AnalysisHints(
-                CorrespondentSuggestions.ToList(), DocumentTypeSuggestions.ToList(), TagSuggestions.ToList());
-            var suggestion = await analyzer.AnalyzeAsync(small, "image/jpeg", hints, ct);
+                CorrespondentSuggestions.ToList(), DocumentTypeSuggestions.ToList(), TagSuggestions.ToList(), fields);
+            var suggestion = (await analyzer.AnalyzeAsync(small, "image/jpeg", hints, ct)).Only(fields);
             if (ct.IsCancellationRequested)
             {
                 return;
@@ -804,7 +809,7 @@ public sealed partial class ScanViewModel : ObservableObject
     private void OnSettingsChanged()
     {
         var settings = _settings.Current;
-        IsAiEnabled = _analyzers.Create(settings) is not null;
+        IsAiEnabled = IsAiUsable(settings);
         IsPaperlessConfigured = settings.IsPaperlessConfigured;
 
         /* Scan options are saved through the same service; only reconnect when

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace PaperlessScanner.Core.Models;
 
 public enum AiProvider
@@ -7,6 +9,19 @@ public enum AiProvider
     OpenAi,
     Gemini,
     Custom,
+}
+
+// Which document details the AI is allowed to fill in.
+[Flags]
+public enum SuggestionFields
+{
+    None = 0,
+    Title = 1,
+    Date = 2,
+    Correspondent = 4,
+    DocumentType = 8,
+    Tags = 16,
+    All = Title | Date | Correspondent | DocumentType | Tags,
 }
 
 public enum AppTheme
@@ -53,6 +68,11 @@ public sealed record AppSettings
     // AI assistant
     public AiProvider AiProvider { get; init; } = AiProvider.None;
     public bool AutoSuggest { get; init; } = true;
+    public bool SuggestTitle { get; init; } = true;
+    public bool SuggestDate { get; init; } = true;
+    public bool SuggestCorrespondent { get; init; } = true;
+    public bool SuggestDocumentType { get; init; } = true;
+    public bool SuggestTags { get; init; } = true;
     public string ClaudeApiKey { get; init; } = "";
     public string ClaudeModel { get; init; } = DefaultClaudeModel;
     public string OpenAiApiKey { get; init; } = "";
@@ -72,6 +92,14 @@ public sealed record AppSettings
 
     // Appearance
     public AppTheme Theme { get; init; } = AppTheme.System;
+
+    [JsonIgnore]
+    public SuggestionFields SuggestionFields =>
+        (SuggestTitle ? SuggestionFields.Title : 0)
+        | (SuggestDate ? SuggestionFields.Date : 0)
+        | (SuggestCorrespondent ? SuggestionFields.Correspondent : 0)
+        | (SuggestDocumentType ? SuggestionFields.DocumentType : 0)
+        | (SuggestTags ? SuggestionFields.Tags : 0);
 
     public bool IsPaperlessConfigured =>
         !string.IsNullOrWhiteSpace(PaperlessUrl) && !string.IsNullOrWhiteSpace(PaperlessToken);
