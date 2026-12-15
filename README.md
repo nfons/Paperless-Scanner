@@ -106,6 +106,8 @@ One provider can be selected in Settings.
 | Self-hosted | An OpenAI-compatible endpoint and a vision-capable model, for example Ollama at `http://localhost:11434/v1` with `llama3.2-vision` | None |
 
 
+Under **Details to suggest**, turn individual details (title, date, correspondent, document type, tags) on or off. The AI is only asked for, and only fills in, the details that are on; with all of them off it is not used.
+
 Privacy and storage:
 
 - Only the first page of a document is sent to the provider.
