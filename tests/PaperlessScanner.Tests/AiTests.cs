@@ -75,6 +75,22 @@ public class SuggestionParserTests
         Assert.Contains("\"utilities\"", prompt);
         Assert.DoesNotContain("Existing", AnalysisPrompt.Build(AnalysisHints.None));
     }
+
+    [Fact]
+    public void Prompt_only_asks_for_the_details_that_are_turned_on()
+    {
+        var prompt = AnalysisPrompt.Build(new AnalysisHints(
+            ["Northwind Energy"], ["Invoice"], ["utilities"], SuggestionFields.Title | SuggestionFields.Tags));
+
+        Assert.Contains("\"title\"", prompt);
+        Assert.Contains("\"tags\"", prompt);
+        Assert.Contains("\"utilities\"", prompt);
+        Assert.DoesNotContain("\"date\"", prompt);
+        Assert.DoesNotContain("\"correspondent\"", prompt);
+        Assert.DoesNotContain("\"document_type\"", prompt);
+        Assert.DoesNotContain("Northwind Energy", prompt);
+        Assert.DoesNotContain("Existing document types", prompt);
+    }
 }
 
 public class AnalyzerTests

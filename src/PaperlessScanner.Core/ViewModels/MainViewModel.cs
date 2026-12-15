@@ -12,6 +12,7 @@ public sealed partial class MainViewModel : ObservableObject
         Version = version;
         IsDemo = isDemo;
         scan.SettingsRequested += (_, _) => ShowSettings();
+        settings.Saved += (_, _) => ShowScan();
     }
 
     public ScanViewModel Scan { get; }

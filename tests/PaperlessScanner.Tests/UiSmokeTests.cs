@@ -79,17 +79,25 @@ public class UiSmokeTests
         Assert.True(settingsPage.IsAiTestPassed);
         Capture(window, $"2b-settings-claude-{theme}");
 
+        // A tall window shows the whole AI card, including the field toggles.
+        settingsPage.SuggestTags = false;
+        window.Height = 1700;
+        Capture(window, $"2c-settings-ai-fields-{theme}");
+        window.Height = 800;
+        settingsPage.SuggestTags = true;
+
         settingsPage.SelectedProvider = settingsPage.Providers.Single(p => p.Value == AiProvider.OpenAi);
         settingsPage.SaveCommand.Execute(null);
         Assert.Equal("Enter your OpenAI API key.", settingsPage.SaveError);
+        Assert.True(main.IsSettingsPage); // a failed save stays put
         Capture(window, $"3-settings-validation-{theme}");
 
         settingsPage.OpenAiApiKey = "sk-test";
         settingsPage.SaveCommand.Execute(null);
         Assert.True(settingsPage.JustSaved);
+        Assert.True(main.IsScanPage); // saving returns to the scan page
 
         // Scan three pages from the feeder; the AI fills in the details.
-        main.ShowScanCommand.Execute(null);
         scan.SelectedSource = scan.Sources.Single(s => s.Value == ScanSource.Feeder);
         await scan.ScanCommand.ExecuteAsync(null);
         Assert.Equal(3, scan.Pages.Count);
