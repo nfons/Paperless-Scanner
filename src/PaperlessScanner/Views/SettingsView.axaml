@@ -244,6 +244,54 @@
               </Grid>
 
               <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                <StackPanel>
+                  <TextBlock Text="Details to suggest" FontWeight="Medium" />
+                  <TextBlock Classes="hint" Margin="0,3,0,10"
+                             Text="The AI only fills in the details turned on here. The others are left for you." />
+                  <WrapPanel>
+                    <ToggleButton Classes="pill" IsChecked="{Binding SuggestTitle}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Checkmark" FontSize="14"
+                                       IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                        <TextBlock Text="Title" />
+                      </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="pill" IsChecked="{Binding SuggestDate}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Checkmark" FontSize="14"
+                                       IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                        <TextBlock Text="Date" />
+                      </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="pill" IsChecked="{Binding SuggestCorrespondent}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Checkmark" FontSize="14"
+                                       IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                        <TextBlock Text="Correspondent" />
+                      </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="pill" IsChecked="{Binding SuggestDocumentType}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Checkmark" FontSize="14"
+                                       IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                        <TextBlock Text="Document type" />
+                      </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="pill" IsChecked="{Binding SuggestTags}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Checkmark" FontSize="14"
+                                       IsVisible="{Binding $parent[ToggleButton].IsChecked}" />
+                        <TextBlock Text="Tags" />
+                      </StackPanel>
+                    </ToggleButton>
+                  </WrapPanel>
+                  <TextBlock Classes="hint" Margin="0,4,0,0" Foreground="{DynamicResource WarningBrush}"
+                             IsVisible="{Binding NoSuggestFields}"
+                             Text="With every detail turned off, the AI isn't used at all." />
+                </StackPanel>
+              </Border>
+
+              <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Suggest details automatically after each scan" FontWeight="Medium" />
