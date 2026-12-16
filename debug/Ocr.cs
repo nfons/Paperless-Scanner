@@ -5,9 +5,9 @@
 /* OCR debug script: reads an image (jpg/png/gif/webp) or a PDF and prints the text found in it.
 
    Run from the repo root:
-       dotnet run debug/Ocr.cs -- debug/scan.jpg
-       dotnet run debug/Ocr.cs -- debug/scan.pdf --out debug/scan.txt
-       dotnet run debug/Ocr.cs -- debug/scan.jpg --engine tesseract
+       dotnet run debug/Ocr.cs -- debug/ocrtest.jpg
+       dotnet run debug/Ocr.cs -- debug/ocrtest.pdf --out debug/ocrtest.txt
+       dotnet run debug/Ocr.cs -- debug/ocrtest.jpg --engine tesseract
 
    Engines:
        claude     (default) Sends the file to Claude, the same way the app does, and asks for a
@@ -295,7 +295,8 @@ static class TesseractOcr
     private static bool OnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator)
-            .Any(dir => File.Exists(Path.Combine(dir, exe)));
+            .Any(dir => File.Exists(Path.Combine(dir, exe))
+                || (OperatingSystem.IsWindows() && File.Exists(Path.Combine(dir, exe + ".exe"))));
 
     private static async Task<string> Exec(string exe, string[] args)
     {
