@@ -205,6 +205,7 @@ static class Models
 {
     private static readonly Dictionary<string, (string Url, string File)> Presets = new(StringComparer.OrdinalIgnoreCase)
     {
+        ['xsmall'] = ("https://huggingface.co/Qwen/Qwen2.5-0.25B-Instruct-GGUF/resolve/main/qwen2.5-0.25b-instruct-q4_k_m.gguf", "qwen2.5-0.25b-instruct-q4_k_m.gguf"), // this will be a tiny one
         ["small"] = ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf"),
         ["medium"] = ("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf", "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
     };
