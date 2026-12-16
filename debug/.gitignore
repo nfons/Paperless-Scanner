@@ -1,0 +1,8 @@
+# Scans and OCR output dropped here for debugging stay local.
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.pdf
+*.txt
