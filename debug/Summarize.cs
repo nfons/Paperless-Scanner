@@ -18,8 +18,9 @@
 
    Options:
      --model <preset|path>  Which model to use (default: medium)
-                              xsmall = arnir0/Tiny-LLM, 27 MB. A one-layer base model; it can only
-                                       continue text, so expect babble. Useful to test the pipeline.
+                              xsmall = HuggingFaceTB/SmolLM2-360M, ~390 MB. A base model, not
+                                       instruction-tuned, so it continues the text after an
+                                       "In summary," cue rather than following instructions.
                               small  = Qwen2.5 0.5B Instruct, ~490 MB, fast, rougher summaries
                               medium = Qwen2.5 1.5B Instruct, ~1.1 GB, better summaries
                               or the path to any .gguf file (assumed to take ChatML prompts;
@@ -273,11 +274,12 @@ static class Models
 {
     private static readonly Dictionary<string, ModelSpec> Presets = new(StringComparer.OrdinalIgnoreCase)
     {
-        // arnir0/Tiny-LLM (https://huggingface.co/arnir0/Tiny-LLM) in GGUF form, unquantized f16.
-        // mradermacher/Tiny-LLM-GGUF is a straight conversion of that repo's weights.
-        ["xsmall"] = new("arnir0/Tiny-LLM",
-            "https://huggingface.co/mradermacher/Tiny-LLM-GGUF/resolve/main/Tiny-LLM.f16.gguf",
-            "tiny-llm-f16.gguf", Chat: false, Context: 1024),
+        // HuggingFaceTB/SmolLM2-360M (https://huggingface.co/HuggingFaceTB/SmolLM2-360M), the base
+        // model, in GGUF form. QuantFactory/SmolLM2-360M-GGUF is a conversion of that repo's weights;
+        // Q8_0 is near-lossless. It is not instruction-tuned, so it only continues text.
+        ["xsmall"] = new("SmolLM2-360M",
+            "https://huggingface.co/QuantFactory/SmolLM2-360M-GGUF/resolve/main/SmolLM2-360M.Q8_0.gguf",
+            "smollm2-360m-q8_0.gguf", Chat: false, Context: 8192),
         ["small"] = new("Qwen2.5-0.5B-Instruct",
             "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
             "qwen2.5-0.5b-instruct-q4_k_m.gguf", Chat: true, Context: 8192),
