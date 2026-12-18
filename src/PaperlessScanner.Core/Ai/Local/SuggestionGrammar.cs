@@ -44,6 +44,7 @@ public static class SuggestionGrammar
         sb.AppendLine("null ::= \"null\"");
         // Bounded, so the model can't idle on whitespace.
         sb.AppendLine("ws ::= [ \\n]{0,2}");
-        return sb.ToString();
+        // AppendLine emits \r\n on Windows; keep the grammar's line endings identical on every platform.
+        return sb.ToString().ReplaceLineEndings("\n");
     }
 }
