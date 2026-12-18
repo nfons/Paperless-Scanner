@@ -56,16 +56,16 @@ public class SettingsViewModelTests
         Assert.Equal(AppSettings.DefaultLocalModel, vm.SelectedLocalModel.Value);
         Assert.Contains("Hugging Face", vm.LocalModelStatus);
 
-        vm.SelectedLocalModel = vm.LocalModelOptions.Single(m => m.Value == "medium");
+        vm.SelectedLocalModel = vm.LocalModelOptions.Single(m => m.Value == "small");
         vm.SaveCommand.Execute(null);
 
         Assert.Null(vm.SaveError);
         Assert.Equal(AiProvider.Local, settings.Current.AiProvider);
-        Assert.Equal("medium", settings.Current.LocalModel);
+        Assert.Equal("small", settings.Current.LocalModel);
 
         var (reloaded, _) = Create(settings.Current);
         Assert.True(reloaded.IsLocal);
-        Assert.Equal("medium", reloaded.SelectedLocalModel.Value);
+        Assert.Equal("small", reloaded.SelectedLocalModel.Value);
         Assert.False(reloaded.IsDirty);
     }
 

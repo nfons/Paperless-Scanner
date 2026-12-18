@@ -62,7 +62,7 @@ public sealed record AppSettings
     public const string DefaultClaudeModel = "claude-opus-5-5";
     public const string DefaultOpenAiModel = "gpt-4o-mini";
     public const string DefaultGeminiModel = "gemini-2.5-pro";
-    public const string DefaultLocalModel = "small"; // A key in LocalModels.Catalog.
+    public const string DefaultLocalModel = "medium"; // A key in LocalModels.Catalog.
 
     // Paperless-ngx
     public string PaperlessUrl { get; init; } = "";

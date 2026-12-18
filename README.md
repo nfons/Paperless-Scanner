@@ -104,7 +104,7 @@ One provider can be selected in Settings.
 | OpenAI | API key from [platform.openai.com](https://platform.openai.com/) | `gpt-4o-mini` |
 | Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/) | `gemini-2.5-pro` |
 | Self-hosted | An OpenAI-compatible endpoint and a vision-capable model, for example Ollama at `http://localhost:11434/v1` with `llama3.2-vision` | None |
-| Local LLM | Nothing to install. Tesseract OCR ships inside the app; the language model is downloaded from Hugging Face once. On Windows the Microsoft Visual C++ 2015-2022 runtime must be present, which it is on nearly every PC. | Qwen2.5 0.5B Instruct, ~490 MB (a ~1.1 GB 1.5B option picks out details more reliably) |
+| Local LLM | Nothing to install. Tesseract OCR ships inside the app; the language model is downloaded from Hugging Face once. On Windows the Microsoft Visual C++ 2015-2022 runtime must be present, which it is on nearly every PC. | Qwen2.5 1.5B Instruct, ~1.1 GB (a ~490 MB 0.5B option is quicker but misses details more often) |
 
 With **Local LLM**, the first page is read with the bundled [Tesseract OCR](https://tesseract-ocr.github.io/) engine and the resulting text is given to a small Qwen2.5 model running inside the app through llama.cpp. Nothing leaves the machine; the only download is the model file, kept in the app's `models` folder next to the settings file.
 

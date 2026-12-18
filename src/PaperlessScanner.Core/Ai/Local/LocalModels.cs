@@ -15,12 +15,12 @@ public static class LocalModels
 {
     public static IReadOnlyList<LocalModel> Catalog { get; } =
     [
-        new("small", "Compact", "Qwen2.5 0.5B. Quick to download and run; fine for straightforward documents.",
-            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            "qwen2.5-0.5b-instruct-q4_k_m.gguf", 491_000_000),
-        new("medium", "Standard", "Qwen2.5 1.5B. Twice the download, picks out details more reliably.",
+        new("medium", "Standard", "Qwen2.5 1.5B. Recommended: reliable on invoices, letters and receipts.",
             "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
             "qwen2.5-1.5b-instruct-q4_k_m.gguf", 1_117_000_000),
+        new("small", "Compact", "Qwen2.5 0.5B. Half the download and faster, but misses details more often.",
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "qwen2.5-0.5b-instruct-q4_k_m.gguf", 491_000_000),
     ];
 
     public static LocalModel Default => Resolve(Models.AppSettings.DefaultLocalModel);
