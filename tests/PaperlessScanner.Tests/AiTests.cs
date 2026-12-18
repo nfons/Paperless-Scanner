@@ -23,6 +23,55 @@ public class LocalLlmTests
         Assert.EndsWith("<|im_start|>assistant\n", prompt);
     }
 
+    [Fact]
+    public void Grammar_only_allows_the_requested_keys()
+    {
+        var gbnf = SuggestionGrammar.Build(SuggestionFields.Title | SuggestionFields.Tags);
+
+        var root = gbnf.Split('\n')[0];
+        Assert.Equal("root ::= \"{\" ws title \",\" ws tags ws \"}\"", root);
+        Assert.Contains("iso-date ::=", gbnf);
+        Assert.Contains("char{1,90}", gbnf); // a little over the prompt's 60 so titles end on a word; trimmed afterwards
+        Assert.Contains("{0,2}", gbnf);      // at most three tags
+
+        Assert.Equal("root ::= \"{\" ws \"}\"", SuggestionGrammar.Build(SuggestionFields.None).Split('\n')[0]);
+    }
+
+    [Fact]
+    public void Grounding_drops_values_the_document_does_not_contain()
+    {
+        const string page = "COMMERCIAL   INVOICE / RECEIPT\nNorthwind Optical Supply Ltd.\nBill To Apex Imaging Labs\nInvoice No. INV-2026-0849 Total due $178.61";
+        var hints = new AnalysisHints(["Acme Utilities"], [], ["billing"]);
+        var fromModel = new DocumentSuggestion(
+            "Electricity bill March 2026", new DateOnly(2026, 12, 15), "Northwind Optical Supply Ltd.", "Invoice",
+            ["Electricity bill", "billing", "optical"]);
+
+        var grounded = SuggestionGrounding.Apply(fromModel, page, hints);
+
+        // The prompt's example title is rejected ("bill" alone isn't a majority) and the heading stands in.
+        Assert.Equal("COMMERCIAL INVOICE / RECEIPT", grounded.Title);
+        Assert.Equal("Northwind Optical Supply Ltd.", grounded.Correspondent); // on the page
+        Assert.Equal(["billing", "optical"], grounded.Tags);               // one from Paperless, one from the page
+        Assert.Equal(new DateOnly(2026, 12, 15), grounded.Date);           // dates are left alone
+        Assert.Equal("Invoice", grounded.DocumentType);
+
+        var fromHints = SuggestionGrounding.Apply(fromModel with { Correspondent = "Acme Utilities", Title = "Invoice INV-2026-0849" }, page, hints);
+        Assert.Equal("Acme Utilities", fromHints.Correspondent);          // known to Paperless, even if not on the page
+        Assert.Equal("Invoice INV-2026-0849", fromHints.Title);
+
+        Assert.Null(SuggestionGrounding.FirstLine("123\n---\n  "));
+
+        // A title is only produced when one was asked for.
+        var noTitle = SuggestionGrounding.Apply(fromModel with { Title = null }, page,
+            hints with { Fields = SuggestionFields.Date | SuggestionFields.Tags });
+        Assert.Null(noTitle.Title);
+
+        // Long titles are cut at a word boundary, never mid-word.
+        Assert.Equal("Northwind Optical Supply Ltd. Invoice for Optical Scanner",
+            SuggestionGrounding.Shorten("Northwind Optical Supply Ltd. Invoice for Optical Scanner, Cleaning Kits", 60));
+        Assert.Equal(60, SuggestionGrounding.Shorten(new string('A', 80), 60).Length);
+    }
+
     [Theory]
     [InlineData("small", "small")]
     [InlineData("MEDIUM", "medium")]

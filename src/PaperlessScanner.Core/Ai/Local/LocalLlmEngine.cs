@@ -39,8 +39,13 @@ public sealed class LocalLlmEngine : IDisposable
         }
     }
 
-    /* Sends a system prompt */
-    public async Task<string> ChatAsync(string systemPrompt, string instruction, string document, string modelPath, int maxTokens, CancellationToken ct = default)
+    /* Sends a system prompt, an instruction and a document through the model as a ChatML chat
+       (the format Qwen2.5 was trained on) and returns the assistant's reply. Long documents are
+       cut so prompt and reply both fit in the context window.
+
+       gbnf, when given, is a llama.cpp grammar (root rule "root") that constrains every token the
+       model emits. Small models drift off format without it; with it the reply is valid by construction. */
+    public async Task<string> ChatAsync(string systemPrompt, string instruction, string document, string modelPath, int maxTokens, string? gbnf = null, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -59,7 +64,12 @@ public sealed class LocalLlmEngine : IDisposable
             {
                 MaxTokens = maxTokens,
                 AntiPrompts = Stops,
-                SamplingPipeline = new DefaultSamplingPipeline { Temperature = 0.2f, Seed = 1 },
+                SamplingPipeline = new DefaultSamplingPipeline
+                {
+                    Temperature = 0.2f,
+                    Seed = 1,
+                    Grammar = gbnf is null ? null : new Grammar(gbnf, "root"),
+                },
             };
 
             var reply = new StringBuilder();

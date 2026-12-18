@@ -27,9 +27,16 @@ public sealed class LocalLlmAnalyzer(LocalLlmEngine engine, LocalModelStore stor
         }
 
         var modelPath = await store.EnsureAsync(Model, DownloadProgress, ct).ConfigureAwait(false);
-        var reply = await engine.ChatAsync(AnalysisPrompt.System, AnalysisPrompt.Build(hints), text, modelPath, MaxReplyTokens, ct)
-            .ConfigureAwait(false);
-        return SuggestionParser.Parse(reply);
+
+        /* Same prompt as the cloud providers, plus one line small models need: without it they
+           tend to copy the prompt's example title instead of reading the page. The grammar then
+           guarantees the reply is the requested JSON object and nothing else. */
+        var instruction = AnalysisPrompt.Build(hints) +
+            "\nUse only names, words and numbers that appear in the document itself; the examples in these instructions are not from it.";
+        var reply = await engine.ChatAsync(AnalysisPrompt.System, instruction, text, modelPath, MaxReplyTokens,
+            SuggestionGrammar.Build(hints.Fields), ct).ConfigureAwait(false);
+
+        return SuggestionGrounding.Apply(SuggestionParser.Parse(reply), text, hints);
     }
 
     /* Checks the bundled Tesseract loads, fetches the model if needed and loads it. Unlike the cloud
