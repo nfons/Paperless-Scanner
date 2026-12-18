@@ -1,0 +1,79 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PaperlessScanner.App"
+             Name="Paperless Scanner"
+             RequestedThemeVariant="Default">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F5F7" />
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#EBEDF1" />
+          <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#E1E4EA" />
+          <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#E6E8ED" />
+          <SolidColorBrush x:Key="SubtleFillBrush" Color="#0F1B2D0D" />
+          <SolidColorBrush x:Key="SelectedFillBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextMutedBrush" Color="#5C6370" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#E6EEFD" />
+          <SolidColorBrush x:Key="SuccessBrush" Color="#18794E" />
+          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E4F5EC" />
+          <SolidColorBrush x:Key="WarningBrush" Color="#9A5B00" />
+          <SolidColorBrush x:Key="WarningSoftBrush" Color="#FCF1DC" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#C0271F" />
+          <SolidColorBrush x:Key="ErrorSoftBrush" Color="#FCE9E7" />
+          <SolidColorBrush x:Key="InfoSoftBrush" Color="#E6EEFD" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F1F3F6" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E6E9EE" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#F1F2F4" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D3D7DE" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#C3C8D1" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#C3C8D1" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#E4E6EA" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#9AA0AB" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#18191C" />
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#111214" />
+          <SolidColorBrush x:Key="CardBackgroundBrush" Color="#212226" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#303238" />
+          <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="#0E0F11" />
+          <SolidColorBrush x:Key="SubtleFillBrush" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="SelectedFillBrush" Color="#2A2C31" />
+          <SolidColorBrush x:Key="TextMutedBrush" Color="#A3A9B4" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#6C9BF5" />
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#1E2A44" />
+          <SolidColorBrush x:Key="SuccessBrush" Color="#4CC38A" />
+          <SolidColorBrush x:Key="SuccessSoftBrush" Color="#16301F" />
+          <SolidColorBrush x:Key="WarningBrush" Color="#F0B454" />
+          <SolidColorBrush x:Key="WarningSoftBrush" Color="#33270F" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#FF8078" />
+          <SolidColorBrush x:Key="ErrorSoftBrush" Color="#3A1917" />
+          <SolidColorBrush x:Key="InfoSoftBrush" Color="#1E2A44" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#2A2C31" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#33363C" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#3B3E45" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#232428" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3A3D44" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#4A4E57" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#4A4E57" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#2C2E33" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#6B717C" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#2563EB" />
+        <ColorPaletteResources x:Key="Dark" Accent="#5B8DEF" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="/Styles.axaml" />
+  </Application.Styles>
+</Application>

@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="PaperlessScanner.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.18.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Local LLM provider: llama.cpp bindings plus the native CPU/Metal backend for every platform. -->
+    <PackageReference Include="LLamaSharp" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
+    <PackageReference Include="NAPS2.Images.Skia" Version="1.6.1" />
+    <PackageReference Include="NAPS2.Sdk" Version="1.6.1" />
+  </ItemGroup>
+
+  <!--
+    Bundled Tesseract OCR for the Local LLM provider.
+
+    Tesseract is a C++ library, so the app ships prebuilt binaries and calls its C API directly
+    (see Ai/Local/TesseractOcr.cs). Rather than committing ~20 MB of binaries, this target downloads
+    pinned, SHA-256-verified archives into obj/ on the first build and copies the pieces each platform
+    needs into the output under tesseract/<rid>/ and tessdata/.
+
+      Windows  tesseract55.dll + leptonica-1.87.0.dll from the TesseractOCR NuGet package
+               (Apache-2.0). They need the Microsoft Visual C++ 2015-2022 runtime, which nearly
+               every Windows machine already has.
+      macOS    A self-contained set of dylibs (libtesseract 5.5.4, leptonica and the image codecs,
+               all linked via @loader_path, minimum macOS 12) taken from the tesserocr Python wheel
+               (Apache-2.0 / MIT / BSD components). It is the only published Tesseract build for
+               macOS that doesn't depend on Homebrew being installed.
+      tessdata eng.traineddata from tesseract-ocr/tessdata_fast (Apache-2.0), pinned to a commit.
+
+    Set -p:SkipTesseractNatives=true to build without them; the Local LLM provider then reports
+    that OCR isn't available.
+  -->
+  <PropertyGroup>
+    <TesseractNativesDir>$(BaseIntermediateOutputPath)tesseract-natives/</TesseractNativesDir>
+    <TesseractNupkgUrl>https://api.nuget.org/v3-flatcontainer/tesseractocr/5.5.9/tesseractocr.5.5.9.nupkg</TesseractNupkgUrl>
+    <TesseractNupkgSha256>E3055677DA9C83A8B5D78E22ECDA769F702D130C8C3BD41C19BB0336AB6DC818</TesseractNupkgSha256>
+    <TesseractMacArm64Url>https://files.pythonhosted.org/packages/07/ca/2108ae8a173048080bf0e282d72c94faa58e81466320757b3988b1272981/tesserocr-2.13.0-cp313-cp313-macosx_15_0_arm64.whl</TesseractMacArm64Url>
+    <TesseractMacArm64Sha256>99AB3CCA8197B15A5BEA31BD1BCABF60577F7EC5252C20B0A7EB7FFBCD72A1C3</TesseractMacArm64Sha256>
+    <TesseractMacX64Url>https://files.pythonhosted.org/packages/db/39/019c44fd7f5ee8a2f6121194b8df5bf8ead92491fbe13b28706a8849f779/tesserocr-2.13.0-cp313-cp313-macosx_15_0_x86_64.whl</TesseractMacX64Url>
+    <TesseractMacX64Sha256>6366443C03ACFF0D7B63EB4FF6408F2E5C302B1884DB769FB8A9F04BED9C3777</TesseractMacX64Sha256>
+    <TessdataUrl>https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/923915d4ced2a7235221788285785a29c4a42d4a/eng.traineddata</TessdataUrl>
+    <TessdataSha256>7D4322BD2A7749724879683FC3912CB542F19906C83BCC1A52132556427170B2</TessdataSha256>
+  </PropertyGroup>
+
+  <Target Name="AcquireTesseractNatives" BeforeTargets="AssignTargetPaths" Condition="'$(SkipTesseractNatives)' != 'true'">
+    <PropertyGroup>
+      <_TessRid>$(RuntimeIdentifier)</_TessRid>
+      <_TessWantWinX64 Condition="'$(_TessRid)' == '' or '$(_TessRid)' == 'win-x64'">true</_TessWantWinX64>
+      <_TessWantWinArm64 Condition="'$(_TessRid)' == '' or '$(_TessRid)' == 'win-arm64'">true</_TessWantWinArm64>
+      <_TessWantMacArm64 Condition="'$(_TessRid)' == '' or '$(_TessRid)' == 'osx-arm64'">true</_TessWantMacArm64>
+      <_TessWantMacX64 Condition="'$(_TessRid)' == '' or '$(_TessRid)' == 'osx-x64'">true</_TessWantMacX64>
+      <_TessWantWindows Condition="'$(_TessWantWinX64)' == 'true' or '$(_TessWantWinArm64)' == 'true'">true</_TessWantWindows>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(TesseractNativesDir)" />
+
+    <!-- Language data -->
+    <DownloadFile Condition="!Exists('$(TesseractNativesDir)eng.traineddata')" SourceUrl="$(TessdataUrl)"
+                  DestinationFolder="$(TesseractNativesDir)" DestinationFileName="eng.traineddata" Retries="2" Timeout="600000" />
+    <VerifyFileHash File="$(TesseractNativesDir)eng.traineddata" Hash="$(TessdataSha256)" Algorithm="SHA256" />
+
+    <!-- Windows binaries -->
+    <DownloadFile Condition="'$(_TessWantWindows)' == 'true' and !Exists('$(TesseractNativesDir)tesseractocr.nupkg')" SourceUrl="$(TesseractNupkgUrl)"
+                  DestinationFolder="$(TesseractNativesDir)" DestinationFileName="tesseractocr.nupkg" Retries="2" Timeout="600000" />
+    <VerifyFileHash Condition="'$(_TessWantWindows)' == 'true'" File="$(TesseractNativesDir)tesseractocr.nupkg" Hash="$(TesseractNupkgSha256)" Algorithm="SHA256" />
+    <Unzip Condition="'$(_TessWantWindows)' == 'true' and !Exists('$(TesseractNativesDir)nupkg/runtimes')"
+           SourceFiles="$(TesseractNativesDir)tesseractocr.nupkg" DestinationFolder="$(TesseractNativesDir)nupkg" />
+
+    <!-- macOS binaries -->
+    <DownloadFile Condition="'$(_TessWantMacArm64)' == 'true' and !Exists('$(TesseractNativesDir)mac-arm64.whl')" SourceUrl="$(TesseractMacArm64Url)"
+                  DestinationFolder="$(TesseractNativesDir)" DestinationFileName="mac-arm64.whl" Retries="2" Timeout="600000" />
+    <VerifyFileHash Condition="'$(_TessWantMacArm64)' == 'true'" File="$(TesseractNativesDir)mac-arm64.whl" Hash="$(TesseractMacArm64Sha256)" Algorithm="SHA256" />
+    <Unzip Condition="'$(_TessWantMacArm64)' == 'true' and !Exists('$(TesseractNativesDir)mac-arm64/tesserocr/.dylibs')"
+           SourceFiles="$(TesseractNativesDir)mac-arm64.whl" DestinationFolder="$(TesseractNativesDir)mac-arm64" />
+
+    <DownloadFile Condition="'$(_TessWantMacX64)' == 'true' and !Exists('$(TesseractNativesDir)mac-x64.whl')" SourceUrl="$(TesseractMacX64Url)"
+                  DestinationFolder="$(TesseractNativesDir)" DestinationFileName="mac-x64.whl" Retries="2" Timeout="600000" />
+    <VerifyFileHash Condition="'$(_TessWantMacX64)' == 'true'" File="$(TesseractNativesDir)mac-x64.whl" Hash="$(TesseractMacX64Sha256)" Algorithm="SHA256" />
+    <Unzip Condition="'$(_TessWantMacX64)' == 'true' and !Exists('$(TesseractNativesDir)mac-x64/tesserocr/.dylibs')"
+           SourceFiles="$(TesseractNativesDir)mac-x64.whl" DestinationFolder="$(TesseractNativesDir)mac-x64" />
+
+    <!-- Collect the files per platform first. Inside a target, %(Filename) in metadata batches over
+         the referenced item list, so the Link below is computed per file rather than cross-multiplied. -->
+    <ItemGroup>
+      <_TessWinX64 Condition="'$(_TessWantWinX64)' == 'true'" Include="$(TesseractNativesDir)nupkg/runtimes/win-x64/native/tesseract55.dll;$(TesseractNativesDir)nupkg/runtimes/win-x64/native/leptonica-1.87.0.dll" />
+      <_TessWinArm64 Condition="'$(_TessWantWinArm64)' == 'true'" Include="$(TesseractNativesDir)nupkg/runtimes/win-arm64/native/tesseract55.dll;$(TesseractNativesDir)nupkg/runtimes/win-arm64/native/leptonica-1.87.0.dll" />
+      <_TessMacArm64 Condition="'$(_TessWantMacArm64)' == 'true'" Include="$(TesseractNativesDir)mac-arm64/tesserocr/.dylibs/*.dylib" />
+      <_TessMacX64 Condition="'$(_TessWantMacX64)' == 'true'" Include="$(TesseractNativesDir)mac-x64/tesserocr/.dylibs/*.dylib" />
+    </ItemGroup>
+    <ItemGroup>
+      <None Include="$(TesseractNativesDir)eng.traineddata" Link="tessdata/eng.traineddata" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="@(_TessWinX64)" Link="tesseract/win-x64/%(_TessWinX64.Filename)%(_TessWinX64.Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="@(_TessWinArm64)" Link="tesseract/win-arm64/%(_TessWinArm64.Filename)%(_TessWinArm64.Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="@(_TessMacArm64)" Link="tesseract/osx-arm64/%(_TessMacArm64.Filename)%(_TessMacArm64.Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="@(_TessMacX64)" Link="tesseract/osx-x64/%(_TessMacX64.Filename)%(_TessMacX64.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

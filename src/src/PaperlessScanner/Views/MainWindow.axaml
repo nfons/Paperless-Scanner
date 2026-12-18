@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PaperlessScanner.Core.ViewModels"
+        xmlns:views="using:PaperlessScanner.Views"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="PaperlessScanner.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Paperless Scanner"
+        Icon="/Assets/icon.ico"
+        Width="1200" Height="800"
+        MinWidth="980" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Grid ColumnDefinitions="236,*">
+
+    <!-- Sidebar -->
+    <Border Grid.Column="0"
+            Background="{DynamicResource SidebarBackgroundBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="0,0,1,0"
+            Padding="12,18,12,12">
+      <DockPanel>
+
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="6,0,0,22">
+          <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource AccentBrush}">
+            <ic:SymbolIcon Symbol="ScanText" FontSize="21" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Paperless Scanner" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Version}" FontSize="11" Classes="muted" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Connection status: always visible, click to open settings -->
+        <Button DockPanel.Dock="Bottom" Classes="nav" Command="{Binding ShowSettingsCommand}"
+                ToolTip.Tip="{Binding Scan.PaperlessStatusDetail}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Panel Width="10" Height="10" VerticalAlignment="Top" Margin="0,4,0,0">
+              <Ellipse Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding Scan.IsPaperlessConnected}" />
+              <Ellipse Fill="{DynamicResource WarningBrush}" IsVisible="{Binding Scan.IsPaperlessChecking}" />
+              <Ellipse Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding Scan.IsPaperlessFailed}" />
+              <Ellipse Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.5"
+                       IsVisible="{Binding Scan.IsPaperlessNotConfigured}" />
+            </Panel>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="{Binding Scan.PaperlessStatusText}" FontSize="12" TextWrapping="Wrap" />
+              <TextBlock Text="Set up in Settings" FontSize="11" Classes="muted"
+                         IsVisible="{Binding Scan.IsPaperlessNotConfigured}" />
+              <TextBlock Text="Check Settings" FontSize="11" Classes="muted"
+                         IsVisible="{Binding Scan.IsPaperlessFailed}" />
+            </StackPanel>
+          </Grid>
+        </Button>
+
+        <Border DockPanel.Dock="Bottom" IsVisible="{Binding IsDemo}" Margin="0,0,0,8" Padding="12,8"
+                CornerRadius="8" Background="{DynamicResource WarningSoftBrush}">
+          <TextBlock Text="Demo mode – using a pretend scanner" FontSize="12" TextWrapping="Wrap"
+                     Foreground="{DynamicResource WarningBrush}" />
+        </Border>
+
+        <StackPanel Spacing="4">
+          <Button Classes="nav" Classes.selected="{Binding IsScanPage}" Command="{Binding ShowScanCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <ic:SymbolIcon Symbol="ScanText" FontSize="19" />
+              <TextBlock Text="Scan" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="nav" Classes.selected="{Binding IsSettingsPage}" Command="{Binding ShowSettingsCommand}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <ic:SymbolIcon Symbol="Settings" FontSize="19" />
+              <TextBlock Grid.Column="1" Text="Settings" VerticalAlignment="Center" />
+              <Ellipse Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"
+                       Fill="{DynamicResource WarningBrush}" IsVisible="{Binding Settings.IsDirty}"
+                       ToolTip.Tip="Unsaved changes" />
+            </Grid>
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Pages. Both stay alive so a half-prepared scan survives a trip to Settings. -->
+    <views:ScanView Grid.Column="1" DataContext="{Binding Scan}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsScanPage}" />
+    <views:SettingsView Grid.Column="1" DataContext="{Binding Settings}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsSettingsPage}" />
+  </Grid>
+</Window>

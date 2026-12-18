@@ -10,11 +10,15 @@ public class SettingsViewModelTests
     private readonly FakePaperless _paperless = new();
     private readonly FakePlatform _platform = new();
 
+    // An empty models folder, so tests don't depend on what this machine has downloaded.
+    private readonly PaperlessScanner.Core.Ai.Local.LocalModelStore _models =
+        new(Path.Combine(Path.GetTempPath(), "paperless-tests-models-" + Guid.NewGuid().ToString("N")));
+
     private (SettingsViewModel Vm, InMemorySettings Settings) Create(AppSettings? settings = null, IDocumentAnalyzer? analyzer = null)
     {
         var service = new InMemorySettings(settings);
         var vm = new SettingsViewModel(service, _paperless, new FakeAnalyzerFactory(analyzer ?? new FakeAnalyzer()), _platform,
-            Path.Combine("config", "settings.json"));
+            Path.Combine("config", "settings.json"), _models);
         return (vm, service);
     }
 
@@ -39,6 +43,38 @@ public class SettingsViewModelTests
         Assert.False(vm.IsDirty);
         Assert.False(vm.SaveCommand.CanExecute(null));
         Assert.False(vm.HasPaperlessUrlError);
+    }
+
+    [Fact]
+    public void Local_llm_provider_saves_the_chosen_model_and_loads_it_back()
+    {
+        var (vm, settings) = Create(new AppSettings { PaperlessUrl = "https://p.example.com", PaperlessToken = "tok" });
+
+        vm.SelectedProvider = Provider(vm, AiProvider.Local);
+        Assert.True(vm.IsLocal);
+        Assert.Null(vm.AiError); // No key or endpoint to fill in.
+        Assert.Equal(AppSettings.DefaultLocalModel, vm.SelectedLocalModel.Value);
+        Assert.Contains("Hugging Face", vm.LocalModelStatus);
+
+        vm.SelectedLocalModel = vm.LocalModelOptions.Single(m => m.Value == "small");
+        vm.SaveCommand.Execute(null);
+
+        Assert.Null(vm.SaveError);
+        Assert.Equal(AiProvider.Local, settings.Current.AiProvider);
+        Assert.Equal("small", settings.Current.LocalModel);
+
+        var (reloaded, _) = Create(settings.Current);
+        Assert.True(reloaded.IsLocal);
+        Assert.Equal("small", reloaded.SelectedLocalModel.Value);
+        Assert.False(reloaded.IsDirty);
+    }
+
+    [Fact]
+    public void Unknown_local_model_in_settings_falls_back_to_the_default()
+    {
+        var (vm, _) = Create(new AppSettings { AiProvider = AiProvider.Local, LocalModel = "gigantic" });
+
+        Assert.Equal(AppSettings.DefaultLocalModel, vm.SelectedLocalModel.Value);
     }
 
     [Fact]
