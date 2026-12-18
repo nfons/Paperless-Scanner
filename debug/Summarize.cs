@@ -3,24 +3,33 @@
 #:property PublishAot=false
 
 /* Debug script: summarizes a text document (for example the output of Ocr.cs) with a small
-   instruction-tuned language model that runs entirely on this machine via llama.cpp.
+   language model that runs entirely on this machine via llama.cpp.
+
+   Everything runs locally. The only network access is a one-time download of the model file
+   into ~/Library/Application Support/PaperlessScanner/models (%LOCALAPPDATA%\PaperlessScanner\models
+   on Windows). Inference loads that file in-process; no text is ever sent anywhere.
+   Set PAPERLESS_OFFLINE=1 to refuse even the download and fail if a model is missing.
 
    Run from the repository root:
      dotnet run debug/Summarize.cs -- debug/scan.txt
      dotnet run debug/Summarize.cs -- "Some text to summarize"
      dotnet run debug/Ocr.cs -- debug/ocrtest.jpg --raw | dotnet run debug/Summarize.cs
+     dotnet run debug/Summarize.cs -- --model xsmall --download-only
 
    Options:
-     --model <path|small|medium>  GGUF model file, or a preset (default: medium)
-                                  small  = Qwen2.5 0.5B Instruct, ~490 MB download, fast, rougher
-                                  medium = Qwen2.5 1.5B Instruct, ~1.1 GB download, better summaries
-     --max-tokens <n>             Longest summary to generate (default 300)
-     --temperature <t>            0 = deterministic, higher = more varied (default 0.2)
-     --prompt <text>              Replace the summarizing instruction with your own
-     --raw                        Print only the summary, no progress or stats
-
-   The model is downloaded once to ~/Library/Application Support/PaperlessScanner/models
-   (%LOCALAPPDATA%\PaperlessScanner\models on Windows). Nothing is sent anywhere after that. */
+     --model <preset|path>  Which model to use (default: medium)
+                              xsmall = arnir0/Tiny-LLM, 27 MB. A one-layer base model; it can only
+                                       continue text, so expect babble. Useful to test the pipeline.
+                              small  = Qwen2.5 0.5B Instruct, ~490 MB, fast, rougher summaries
+                              medium = Qwen2.5 1.5B Instruct, ~1.1 GB, better summaries
+                              or the path to any .gguf file (assumed to take ChatML prompts;
+                              add --plain for a base model that just continues text)
+     --download-only        Fetch the model into the local models folder and exit
+     --max-tokens <n>       Longest summary to generate (default 300)
+     --temperature <t>      0 = deterministic, higher = more varied (default 0.2)
+     --prompt <text>        Replace the summarizing instruction with your own (chat models only)
+     --plain                Treat a custom .gguf as a base model (no chat template)
+     --raw                  Print only the summary, no progress or stats */
 
 using System.Diagnostics;
 using System.Text;
@@ -32,8 +41,27 @@ using LLama.Sampling;
 var opts = Options.Parse(args);
 if (opts is null)
 {
-    Console.Error.WriteLine("usage: dotnet run debug/Summarize.cs -- <file or text> [--model path|small|medium] [--max-tokens N] [--temperature T] [--prompt text] [--raw]");
+    Console.Error.WriteLine("usage: dotnet run debug/Summarize.cs -- <file or text> [--model xsmall|small|medium|path] [--download-only] [--max-tokens N] [--temperature T] [--prompt text] [--plain] [--raw]");
     return 2;
+}
+
+var spec = Models.Describe(opts.Model, opts.Plain);
+if (spec is null)
+{
+    Console.Error.WriteLine($"Model not found: {opts.Model}. Pass a .gguf file path, or one of: {string.Join(", ", Models.PresetNames)}.");
+    return 1;
+}
+
+var modelPath = await Models.EnsureLocalAsync(spec, quiet: opts.Raw);
+if (modelPath is null)
+{
+    return 1;
+}
+
+if (opts.DownloadOnly)
+{
+    Console.Error.WriteLine($"Model ready at {modelPath}");
+    return 0;
 }
 
 var text = ReadInput(opts.Input);
@@ -50,15 +78,10 @@ if (text.Length == 0)
     return 1;
 }
 
-var modelPath = await Models.ResolveAsync(opts.Model, quiet: opts.Raw);
-if (modelPath is null)
-{
-    return 1;
-}
-
 if (!opts.Raw)
 {
-    Console.Error.WriteLine($"Model:  {Path.GetFileName(modelPath)}");
+    Console.Error.WriteLine($"Model:  {spec.Name} ({Path.GetFileName(modelPath)}, {spec.Context} token context)");
+    Console.Error.WriteLine($"Local:  {modelPath}");
     Console.Error.WriteLine($"Input:  {text.Length} chars");
 }
 
@@ -67,7 +90,7 @@ NativeLogConfig.llama_log_set((_, _) => { });
 
 var modelParams = new ModelParams(modelPath)
 {
-    ContextSize = 8192,
+    ContextSize = (uint)spec.Context,
     GpuLayerCount = 99, // Uses Metal on Apple Silicon; harmless on machines without a GPU backend.
 };
 
@@ -75,8 +98,25 @@ var sw = Stopwatch.StartNew();
 using var weights = await LLamaWeights.LoadFromFileAsync(modelParams);
 var loadTime = sw.Elapsed;
 
-/* Qwen2.5 uses the ChatML format. Building it by hand keeps the script independent of
-   how the SDK's chat-template helpers happen to behave in a given version. */
+// Long documents are cut so the prompt and the answer both fit in the model's context.
+var overhead = spec.Chat ? 160 : 16;
+var room = spec.Context - opts.MaxTokens - overhead;
+if (room < 32)
+{
+    Console.Error.WriteLine($"--max-tokens {opts.MaxTokens} leaves no room for input in a {spec.Context}-token context.");
+    return 1;
+}
+
+var tokenCount = weights.Tokenize(text, add_bos: false, special: false, Encoding.UTF8).Length;
+if (tokenCount > room)
+{
+    text = text[..(int)((long)text.Length * room / tokenCount)];
+    if (!opts.Raw)
+    {
+        Console.Error.WriteLine($"Input is {tokenCount} tokens; only the first ~{room} fit and are used.");
+    }
+}
+
 var instruction = opts.Prompt ??
     "Summarize the following document in one short paragraph of three to five sentences, written as " +
     "prose (no headings, no bullet points, no field lists). Say what kind of document it is, who it is " +
@@ -84,21 +124,37 @@ var instruction = opts.Prompt ??
     "number and what the reader is being asked to do. Do not invent anything that isn't in the text. " +
     "The text came from OCR, so ignore stray characters.";
 
-var prompt = new StringBuilder()
-    .Append("<|im_start|>system\nYou are a careful assistant that summarizes documents.<|im_end|>\n")
-    .Append("<|im_start|>user\n").Append(instruction).Append("\n\n---\n").Append(text).Append("\n---<|im_end|>\n")
-    .Append("<|im_start|>assistant\n")
-    .ToString();
+/* Chat models get a ChatML prompt (Qwen2.5's format), built by hand so the script doesn't depend
+   on how the SDK's template helpers behave. A base model only continues text, so it gets the
+   document followed by a cue and we read whatever it writes next. */
+string prompt;
+string[] stops;
+if (spec.Chat)
+{
+    prompt = new StringBuilder()
+        .Append("<|im_start|>system\nYou are a careful assistant that summarizes documents.<|im_end|>\n")
+        .Append("<|im_start|>user\n").Append(instruction).Append("\n\n---\n").Append(text).Append("\n---<|im_end|>\n")
+        .Append("<|im_start|>assistant\n")
+        .ToString();
+    stops = ["<|im_end|>", "<|endoftext|>"];
+}
+else
+{
+    prompt = text + "\n\nIn summary, ";
+    stops = ["\n\n"];
+}
 
 var executor = new StatelessExecutor(weights, modelParams);
 var inference = new InferenceParams
 {
     MaxTokens = opts.MaxTokens,
-    AntiPrompts = ["<|im_end|>", "<|endoftext|>"],
+    AntiPrompts = stops,
     SamplingPipeline = new DefaultSamplingPipeline
     {
         Temperature = opts.Temperature,
         Seed = 1,
+        // Base models loop easily; discourage repeating recent tokens.
+        RepeatPenalty = spec.Chat ? 1.0f : 1.3f,
     },
 };
 
@@ -106,6 +162,11 @@ if (!opts.Raw)
 {
     Console.Error.WriteLine($"Loaded in {loadTime.TotalSeconds:N1}s. Summarizing...");
     Console.Error.WriteLine();
+}
+
+if (!spec.Chat)
+{
+    Console.Write("In summary, ");
 }
 
 sw.Restart();
@@ -116,7 +177,7 @@ await foreach (var piece in executor.InferAsync(prompt, inference))
     Console.Write(piece);
 }
 
-var output = StripStopTokens(summary.ToString()).Trim();
+var output = StripStops(summary.ToString(), stops).Trim();
 if (!output.EndsWith('\n'))
 {
     Console.WriteLine();
@@ -154,9 +215,9 @@ static string NormalizeWhitespace(string s)
     return string.Join("\n\n", paragraphs);
 }
 
-static string StripStopTokens(string s)
+static string StripStops(string s, string[] stops)
 {
-    foreach (var stop in new[] { "<|im_end|>", "<|endoftext|>" })
+    foreach (var stop in stops)
     {
         var i = s.IndexOf(stop, StringComparison.Ordinal);
         if (i >= 0)
@@ -167,7 +228,7 @@ static string StripStopTokens(string s)
     return s;
 }
 
-sealed record Options(IReadOnlyList<string> Input, string Model, int MaxTokens, float Temperature, string? Prompt, bool Raw)
+sealed record Options(IReadOnlyList<string> Input, string Model, bool DownloadOnly, int MaxTokens, float Temperature, string? Prompt, bool Plain, bool Raw)
 {
     public static Options? Parse(string[] args)
     {
@@ -175,7 +236,7 @@ sealed record Options(IReadOnlyList<string> Input, string Model, int MaxTokens, 
         var model = "medium";
         var maxTokens = 300;
         var temperature = 0.2f;
-        var raw = false;
+        bool downloadOnly = false, plain = false, raw = false;
         string? customPrompt = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -183,68 +244,129 @@ sealed record Options(IReadOnlyList<string> Input, string Model, int MaxTokens, 
             switch (args[i])
             {
                 case "--model": model = Next(args, ref i) ?? model; break;
+                case "--download-only": downloadOnly = true; break;
                 case "--max-tokens": maxTokens = int.TryParse(Next(args, ref i), out var n) ? n : maxTokens; break;
                 case "--temperature":
                     temperature = float.TryParse(Next(args, ref i), System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : temperature;
                     break;
                 case "--prompt": customPrompt = Next(args, ref i); break;
+                case "--plain": plain = true; break;
                 case "--raw": raw = true; break;
                 case "-h" or "--help": return null;
                 default: input.Add(args[i]); break;
             }
         }
 
-        return new Options(input, model, maxTokens, temperature, customPrompt, raw);
+        return new Options(input, model, downloadOnly, maxTokens, temperature, customPrompt, plain, raw);
     }
 
     private static string? Next(string[] args, ref int i) => ++i < args.Length ? args[i] : null;
 }
 
+/* Name: shown to the user. Url: where the GGUF is fetched from, once. File: its name in the local
+   models folder (null when the user gave a path). Chat: true for instruction-tuned models that take
+   ChatML, false for base models that only continue text. Context: the model's token window. */
+sealed record ModelSpec(string Name, string? Url, string? File, bool Chat, int Context);
+
 static class Models
 {
-    private static readonly Dictionary<string, (string Url, string File)> Presets = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, ModelSpec> Presets = new(StringComparer.OrdinalIgnoreCase)
     {
-        ['xsmall'] = ("https://huggingface.co/Qwen/Qwen2.5-0.25B-Instruct-GGUF/resolve/main/qwen2.5-0.25b-instruct-q4_k_m.gguf", "qwen2.5-0.25b-instruct-q4_k_m.gguf"), // this will be a tiny one
-        ["small"] = ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf"),
-        ["medium"] = ("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf", "qwen2.5-1.5b-instruct-q4_k_m.gguf"),
+        // arnir0/Tiny-LLM (https://huggingface.co/arnir0/Tiny-LLM) in GGUF form, unquantized f16.
+        // mradermacher/Tiny-LLM-GGUF is a straight conversion of that repo's weights.
+        ["xsmall"] = new("arnir0/Tiny-LLM",
+            "https://huggingface.co/mradermacher/Tiny-LLM-GGUF/resolve/main/Tiny-LLM.f16.gguf",
+            "tiny-llm-f16.gguf", Chat: false, Context: 1024),
+        ["small"] = new("Qwen2.5-0.5B-Instruct",
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "qwen2.5-0.5b-instruct-q4_k_m.gguf", Chat: true, Context: 8192),
+        ["medium"] = new("Qwen2.5-1.5B-Instruct",
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "qwen2.5-1.5b-instruct-q4_k_m.gguf", Chat: true, Context: 8192),
     };
+
+    public static IEnumerable<string> PresetNames => Presets.Keys;
 
     public static string Directory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PaperlessScanner", "models");
 
-    // A preset name is downloaded on first use; anything else is treated as a path to a .gguf file.
-    public static async Task<string?> ResolveAsync(string model, bool quiet)
+    // A preset name, or a path to a .gguf file the user already has.
+    public static ModelSpec? Describe(string model, bool plain)
     {
-        if (!Presets.TryGetValue(model, out var preset))
+        if (Presets.TryGetValue(model, out var preset))
         {
-            if (File.Exists(model))
+            return preset;
+        }
+
+        return System.IO.File.Exists(model)
+            ? new ModelSpec(Path.GetFileNameWithoutExtension(model), Url: null, File: Path.GetFullPath(model), Chat: !plain, Context: 4096)
+            : null;
+    }
+
+    /* Returns the path of a GGUF file on local disk, downloading a preset the first time it is used.
+       Inference never touches the network: llama.cpp maps this file into memory and runs in-process. */
+    public static async Task<string?> EnsureLocalAsync(ModelSpec spec, bool quiet)
+    {
+        var path = spec.Url is null ? spec.File! : Path.Combine(Directory, spec.File!);
+
+        if (System.IO.File.Exists(path))
+        {
+            if (!LooksLikeGguf(path))
             {
-                return model;
+                Console.Error.WriteLine($"{path} is not a GGUF file. Delete it and run again to re-download.");
+                return null;
             }
 
-            Console.Error.WriteLine($"Model not found: {model}. Pass a .gguf file path, or one of: {string.Join(", ", Presets.Keys)}.");
+            return path;
+        }
+
+        if (spec.Url is null)
+        {
+            Console.Error.WriteLine($"Model file not found: {path}");
+            return null;
+        }
+
+        if (Environment.GetEnvironmentVariable("PAPERLESS_OFFLINE") is "1" or "true")
+        {
+            Console.Error.WriteLine($"PAPERLESS_OFFLINE is set and {spec.Name} is not downloaded yet. Run once without it, or use --download-only, to fetch it into {Directory}.");
             return null;
         }
 
         System.IO.Directory.CreateDirectory(Directory);
-        var path = Path.Combine(Directory, preset.File);
-        if (File.Exists(path))
-        {
-            return path;
-        }
-
         try
         {
-            await DownloadAsync(preset.Url, path, quiet);
+            await DownloadAsync(spec.Url, path, quiet);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
         {
             Console.Error.WriteLine($"Couldn't download the model: {ex.Message}");
             return null;
         }
 
+        if (!LooksLikeGguf(path))
+        {
+            Console.Error.WriteLine($"Downloaded file at {path} is not a GGUF file. Check the URL in the preset table.");
+            System.IO.File.Delete(path);
+            return null;
+        }
+
         return path;
+    }
+
+    // Every GGUF file starts with the ASCII magic "GGUF".
+    private static bool LooksLikeGguf(string path)
+    {
+        try
+        {
+            using var f = System.IO.File.OpenRead(path);
+            Span<byte> magic = stackalloc byte[4];
+            return f.Read(magic) == 4 && magic.SequenceEqual("GGUF"u8);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static async Task DownloadAsync(string url, string path, bool quiet)
@@ -256,12 +378,12 @@ static class Models
         var total = response.Content.Headers.ContentLength;
         if (!quiet)
         {
-            Console.Error.WriteLine($"Downloading {Path.GetFileName(path)} ({(total ?? 0) / 1e6:N0} MB) to {Directory} ...");
+            Console.Error.WriteLine($"One-time download of {Path.GetFileName(path)} ({(total ?? 0) / 1e6:N0} MB) to {Directory} ...");
         }
 
         var temp = path + ".part";
         await using (var source = await response.Content.ReadAsStreamAsync())
-        await using (var target = File.Create(temp))
+        await using (var target = System.IO.File.Create(temp))
         {
             var buffer = new byte[1 << 20];
             long done = 0;
@@ -284,6 +406,6 @@ static class Models
             Console.Error.WriteLine("\r  100%  done.                          ");
         }
 
-        File.Move(temp, path, overwrite: true);
+        System.IO.File.Move(temp, path, overwrite: true);
     }
 }
