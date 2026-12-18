@@ -1,9 +1,16 @@
 #:package LLamaSharp@0.30.0
 #:package LLamaSharp.Backend.Cpu@0.30.0
+#:project ../src/PaperlessScanner.Core/PaperlessScanner.Core.csproj
 #:property PublishAot=false
 
-/* Debug script: summarizes a text document (for example the output of Ocr.cs) with a small
-   language model that runs entirely on this machine via llama.cpp.
+/* Debug script: runs the app's document-analysis prompt over a text document (for example the
+   output of Ocr.cs) with a small language model that runs entirely on this machine via llama.cpp.
+
+   The prompt is the one PaperlessScanner.Core sends to Claude, OpenAI and Gemini
+   (AnalysisPrompt.System + AnalysisPrompt.Build), so the model is asked for the same JSON the app
+   expects: title, date, correspondent, document_type and tags. The reply is then run through the
+   app's SuggestionParser and the parsed fields are shown. The one difference from the app is that
+   the model sees OCR text here instead of the page image.
 
    Everything runs locally. The only network access is a one-time download of the model file
    into ~/Library/Application Support/PaperlessScanner/models (%LOCALAPPDATA%\PaperlessScanner\models
@@ -19,18 +26,19 @@
    Options:
      --model <preset|path>  Which model to use (default: medium)
                               xsmall = HuggingFaceTB/SmolLM2-360M, ~390 MB. A base model, not
-                                       instruction-tuned, so it continues the text after an
-                                       "In summary," cue rather than following instructions.
+                                       instruction-tuned, so it gets the same prompt as plain text
+                                       followed by an opening "{" and continues from there.
                               small  = Qwen2.5 0.5B Instruct, ~490 MB, fast, rougher summaries
                               medium = Qwen2.5 1.5B Instruct, ~1.1 GB, better summaries
                               or the path to any .gguf file (assumed to take ChatML prompts;
                               add --plain for a base model that just continues text)
      --download-only        Fetch the model into the local models folder and exit
-     --max-tokens <n>       Longest summary to generate (default 300)
+     --max-tokens <n>       Longest reply to generate (default 300)
      --temperature <t>      0 = deterministic, higher = more varied (default 0.2)
-     --prompt <text>        Replace the summarizing instruction with your own (chat models only)
+     --prompt <text>        Replace the app's user-turn instruction with your own (the system
+                            prompt from Core is kept)
      --plain                Treat a custom .gguf as a base model (no chat template)
-     --raw                  Print only the summary, no progress or stats */
+     --raw                  Print only the model's reply, no progress, stats or parsed fields */
 
 using System.Diagnostics;
 using System.Text;
@@ -38,6 +46,7 @@ using LLama;
 using LLama.Common;
 using LLama.Native;
 using LLama.Sampling;
+using PaperlessScanner.Core.Ai;
 
 var opts = Options.Parse(args);
 if (opts is null)
@@ -100,7 +109,7 @@ using var weights = await LLamaWeights.LoadFromFileAsync(modelParams);
 var loadTime = sw.Elapsed;
 
 // Long documents are cut so the prompt and the answer both fit in the model's context.
-var overhead = spec.Chat ? 160 : 16;
+var overhead = 400; // system prompt, instructions and chat markup
 var room = spec.Context - opts.MaxTokens - overhead;
 if (room < 32)
 {
@@ -118,22 +127,21 @@ if (tokenCount > room)
     }
 }
 
-var instruction = opts.Prompt ??
-    "Summarize the following document in one short paragraph of three to five sentences, written as " +
-    "prose (no headings, no bullet points, no field lists). Say what kind of document it is, who it is " +
-    "from and to, and the most important facts such as the date, the total amount, the main reference " +
-    "number and what the reader is being asked to do. Do not invent anything that isn't in the text. " +
-    "The text came from OCR, so ignore stray characters.";
+/* Same prompt the app sends to Claude, OpenAI and Gemini (see Core/Ai/DocumentAnalysis.cs).
+   AnalysisHints.None means no existing Paperless names are offered for reuse. */
+var systemPrompt = AnalysisPrompt.System;
+var instruction = opts.Prompt ?? AnalysisPrompt.Build(AnalysisHints.None);
 
 /* Chat models get a ChatML prompt (Qwen2.5's format), built by hand so the script doesn't depend
-   on how the SDK's template helpers behave. A base model only continues text, so it gets the
-   document followed by a cue and we read whatever it writes next. */
+   on how the SDK's template helpers behave. A base model only continues text, so it gets the same
+   system prompt, instructions and document as plain text, then an opening brace to continue from. */
 string prompt;
 string[] stops;
+var basePrefix = "";
 if (spec.Chat)
 {
     prompt = new StringBuilder()
-        .Append("<|im_start|>system\nYou are a careful assistant that summarizes documents.<|im_end|>\n")
+        .Append("<|im_start|>system\n").Append(systemPrompt).Append("<|im_end|>\n")
         .Append("<|im_start|>user\n").Append(instruction).Append("\n\n---\n").Append(text).Append("\n---<|im_end|>\n")
         .Append("<|im_start|>assistant\n")
         .ToString();
@@ -141,8 +149,9 @@ if (spec.Chat)
 }
 else
 {
-    prompt = text + "\n\nIn summary, ";
-    stops = ["\n\n"];
+    basePrefix = "{";
+    prompt = systemPrompt + "\n\n" + instruction + "\n\n---\n" + text + "\n---\n\n" + basePrefix;
+    stops = ["}"]; // The reply has one object and no nested objects, so the first brace closes it.
 }
 
 var executor = new StatelessExecutor(weights, modelParams);
@@ -161,33 +170,44 @@ var inference = new InferenceParams
 
 if (!opts.Raw)
 {
-    Console.Error.WriteLine($"Loaded in {loadTime.TotalSeconds:N1}s. Summarizing...");
+    Console.Error.WriteLine($"Loaded in {loadTime.TotalSeconds:N1}s. Asking the model...");
     Console.Error.WriteLine();
 }
 
-if (!spec.Chat)
-{
-    Console.Write("In summary, ");
-}
+Console.Write(basePrefix);
 
 sw.Restart();
-var summary = new StringBuilder();
+var reply = new StringBuilder();
 await foreach (var piece in executor.InferAsync(prompt, inference))
 {
-    summary.Append(piece);
+    reply.Append(piece);
     Console.Write(piece);
 }
 
-var output = StripStops(summary.ToString(), stops).Trim();
-if (!output.EndsWith('\n'))
+var raw = reply.ToString();
+var output = basePrefix + StripStops(raw, stops).Trim();
+if (basePrefix.Length > 0 && raw.Contains('}'))
 {
-    Console.WriteLine();
+    output += "}";
+    Console.Write("}");
 }
+
+Console.WriteLine();
 
 if (!opts.Raw)
 {
     Console.Error.WriteLine();
     Console.Error.WriteLine($"Done in {sw.Elapsed.TotalSeconds:N1}s. {output.Length} chars.");
+
+    // What the app would make of this reply.
+    var suggestion = SuggestionParser.Parse(output);
+    Console.Error.WriteLine();
+    Console.Error.WriteLine("Parsed by the app's SuggestionParser:");
+    Console.Error.WriteLine($"  Title:          {suggestion.Title ?? "(none)"}");
+    Console.Error.WriteLine($"  Date:           {suggestion.Date?.ToString("yyyy-MM-dd") ?? "(none)"}");
+    Console.Error.WriteLine($"  Correspondent:  {suggestion.Correspondent ?? "(none)"}");
+    Console.Error.WriteLine($"  Document type:  {suggestion.DocumentType ?? "(none)"}");
+    Console.Error.WriteLine($"  Tags:           {(suggestion.Tags.Count > 0 ? string.Join(", ", suggestion.Tags) : "(none)")}");
 }
 
 return 0;
