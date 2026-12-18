@@ -214,6 +214,45 @@
               </StackPanel>
             </StackPanel>
 
+            <!-- Local LLM -->
+            <StackPanel Spacing="18" IsVisible="{Binding IsLocal}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="Model" />
+                <ListBox Classes="choice" ItemsSource="{Binding LocalModelOptions}" SelectedItem="{Binding SelectedLocalModel}"
+                         Margin="0,0,-8,-8">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{ReflectionBinding Label}" FontWeight="SemiBold" />
+                        <TextBlock Text="{ReflectionBinding Description}" Classes="muted" FontSize="12"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="hint" Margin="0,10,0,0" Text="{Binding LocalModelStatus}" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="label" Text="Text recognition" />
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="18" Foreground="{DynamicResource SuccessBrush}"
+                                 VerticalAlignment="Top" IsVisible="{Binding IsTesseractReady}" />
+                  <ic:SymbolIcon Symbol="Warning" FontSize="18" Foreground="{DynamicResource WarningBrush}"
+                                 VerticalAlignment="Top" IsVisible="{Binding IsTesseractMissing}" />
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding TesseractStatus}" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Classes="hint"
+                           Text="Each page is read with the Tesseract OCR engine built into this app, then the model picks out the details from that text. Nothing is sent to any service; the only download is the model itself." />
+              </StackPanel>
+            </StackPanel>
+
             <StackPanel Spacing="18" IsVisible="{Binding IsAiOn}">
               <TextBlock Classes="error" Margin="0" Text="{Binding AiError}" IsVisible="{Binding ShowAiError}" />
 
