@@ -25,7 +25,7 @@ Without it, adding a paper document to Paperless-ngx means scanning it, signing 
 ## Features
 
 - **Scanning**: Most Scanners should be supported. AirScan only on macOS
-- **AI-suggested details**: an AI model reads the first page and proposes a title, date, correspondent, document type and tags. Supports Anthropic Claude, OpenAI, Google Gemini, and self-hosted OpenAI-compatible servers such as Ollama.
+- **AI-suggested details**: an AI model reads the first page and proposes a title, date, correspondent, document type and tags. Supports Anthropic Claude, OpenAI, Google Gemini, self-hosted OpenAI-compatible servers such as Ollama, and a fully local option (Tesseract OCR plus a small language model that runs inside the app).
 - **Paperless-ngx upload**: details are sent with the document. Correspondents, document types and tags that do not exist yet are created automatically. 
 - **Existing files**: upload a PDF or image from disk, or save a scan locally as a PDF.
 - **More to come**
@@ -49,7 +49,7 @@ Without it, adding a paper document to Paperless-ngx means scanning it, signing 
 - Windows 10 or later, or macOS (tested in apple arm)
 - A scanner connected by USB(windows) or Wireless (airscan: macOS, windows)
 - A running Paperless-ngx instance
-- Optional, for AI suggestions: an API key for Claude, OpenAI or Google Gemini, or a local model server
+- Optional, for AI suggestions: an API key for Claude, OpenAI or Google Gemini, or a local model server. The Local LLM option needs nothing extra.
 
 ### Download
 
@@ -104,6 +104,11 @@ One provider can be selected in Settings.
 | OpenAI | API key from [platform.openai.com](https://platform.openai.com/) | `gpt-4o-mini` |
 | Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/) | `gemini-2.5-pro` |
 | Self-hosted | An OpenAI-compatible endpoint and a vision-capable model, for example Ollama at `http://localhost:11434/v1` with `llama3.2-vision` | None |
+| Local LLM | Nothing to install. Tesseract OCR ships inside the app; the language model is downloaded from Hugging Face once. On Windows the Microsoft Visual C++ 2015-2022 runtime must be present, which it is on nearly every PC. | Qwen2.5 1.5B Instruct, ~1.1 GB (a ~490 MB 0.5B option is quicker but misses details more often) |
+
+With **Local LLM**, the first page is read with the bundled [Tesseract OCR](https://tesseract-ocr.github.io/) engine and the resulting text is given to a small Qwen2.5 model running inside the app through llama.cpp. Nothing leaves the machine; the only download is the model file, kept in the app's `models` folder next to the settings file.
+
+The Tesseract binaries and English language data are not kept in this repository. The first build downloads pinned, checksum-verified copies (the TesseractOCR NuGet package for Windows, the self-contained dylibs from the tesserocr wheel for macOS, and `eng.traineddata` from tessdata_fast) into `obj/` and copies them into the output. See the `AcquireTesseractNatives` target in `src/PaperlessScanner.Core/PaperlessScanner.Core.csproj`.
 
 
 Under **Details to suggest**, turn individual details (title, date, correspondent, document type, tags) on or off. The AI is only asked for, and only fills in, the details that are on; with all of them off it is not used.

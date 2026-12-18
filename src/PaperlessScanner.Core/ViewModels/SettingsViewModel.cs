@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PaperlessScanner.Core.Ai;
+using PaperlessScanner.Core.Ai.Local;
 using PaperlessScanner.Core.Models;
 using PaperlessScanner.Core.Paperless;
 using PaperlessScanner.Core.Services;
@@ -15,6 +16,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IPaperlessClient _paperless;
     private readonly IDocumentAnalyzerFactory _analyzers;
     private readonly IPlatformService _platform;
+    private readonly LocalModelStore _localStore;
 
     private bool _loading;
     private bool _showAllErrors;
@@ -26,12 +28,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         IPaperlessClient paperless,
         IDocumentAnalyzerFactory analyzers,
         IPlatformService platform,
-        string settingsFilePath)
+        string settingsFilePath,
+        LocalModelStore? localStore = null)
     {
         _settings = settings;
         _paperless = paperless;
         _analyzers = analyzers;
         _platform = platform;
+        _localStore = localStore ?? new LocalModelStore();
         SettingsFilePath = settingsFilePath;
 
         Load(settings.Current);
@@ -97,10 +101,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(AiProvider.OpenAi, "OpenAI", "GPT models, needs an API key"),
         new(AiProvider.Gemini, "Google Gemini", "Gemini models, needs an API key"),
         new(AiProvider.Custom, "Self-hosted", "Ollama, LM Studio or any OpenAI-compatible server"),
+        new(AiProvider.Local, "Local LLM", "will download a small llm from huggingface"),
     ];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAiOff), nameof(IsAiOn), nameof(IsClaude), nameof(IsOpenAi), nameof(IsGemini), nameof(IsCustom))]
+    [NotifyPropertyChangedFor(nameof(IsAiOff), nameof(IsAiOn), nameof(IsClaude), nameof(IsOpenAi), nameof(IsGemini), nameof(IsCustom), nameof(IsLocal))]
     private Option<AiProvider> _selectedProvider = null!;
 
     public bool IsAiOff => SelectedProvider.Value == AiProvider.None;
@@ -109,6 +114,40 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsOpenAi => SelectedProvider.Value == AiProvider.OpenAi;
     public bool IsGemini => SelectedProvider.Value == AiProvider.Gemini;
     public bool IsCustom => SelectedProvider.Value == AiProvider.Custom;
+    public bool IsLocal => SelectedProvider.Value == AiProvider.Local;
+
+    // Local LLM: which model to run, and whether its two pieces are on this computer yet.
+
+    public IReadOnlyList<Option<string>> LocalModelOptions { get; } = Ai.Local.LocalModels.Catalog
+        .Select(m => new Option<string>(m.Key, $"{m.Label} ({m.SizeText})", m.Description))
+        .ToList();
+
+    [ObservableProperty]
+    private Option<string> _selectedLocalModel = null!;
+
+    [ObservableProperty]
+    private string _localModelStatus = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTesseractMissing))]
+    private bool _isTesseractReady;
+
+    public bool IsTesseractMissing => !IsTesseractReady;
+
+    [ObservableProperty]
+    private string _tesseractStatus = "";
+
+    private void RefreshLocalStatus()
+    {
+        var model = Ai.Local.LocalModels.Resolve(SelectedLocalModel?.Value);
+        LocalModelStatus = _localStore.IsDownloaded(model)
+            ? $"The {model.Label} model is downloaded and ready in {_localStore.Directory}."
+            : $"The {model.Label} model ({model.SizeText}) is downloaded from Hugging Face the first time you press Test or suggest details. It is kept in {_localStore.Directory}.";
+
+        // Tesseract ships with the app; this only fails if the build left the native files out.
+        IsTesseractReady = TesseractOcr.IsAvailable();
+        TesseractStatus = TesseractOcr.Describe();
+    }
 
     [ObservableProperty]
     private bool _autoSuggest = true;
@@ -235,9 +274,14 @@ public sealed partial class SettingsViewModel : ObservableObject
                 Refresh();
                 break;
             case nameof(SelectedProvider) or nameof(ClaudeApiKey) or nameof(ClaudeModel) or nameof(OpenAiApiKey) or nameof(OpenAiModel) or nameof(GeminiApiKey)
-                or nameof(GeminiModel) or nameof(CustomEndpoint) or nameof(CustomModel) or nameof(CustomApiKey):
+                or nameof(GeminiModel) or nameof(CustomEndpoint) or nameof(CustomModel) or nameof(CustomApiKey) or nameof(SelectedLocalModel):
                 ResetAiTest();
                 RaiseValidation();
+                if (e.PropertyName is nameof(SelectedProvider) or nameof(SelectedLocalModel))
+                {
+                    RefreshLocalStatus();
+                }
+
                 Refresh();
                 break;
             case nameof(AutoSuggest) or nameof(SelectedTheme) or nameof(SuggestTitle) or nameof(SuggestDate)
@@ -316,6 +360,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         var test = _aiTest = new CancellationTokenSource();
         AiTestState = TestState.Running;
         AiTestMessage = "Checking…";
+
+        /* The local provider may have to fetch its model first, which takes a while; show the
+           download progress instead of a bare "Checking…". */
+        if (analyzer is LocalLlmAnalyzer local)
+        {
+            var downloading = $"Downloading the {local.Model.Label} model ({local.Model.SizeText})…";
+            AiTestMessage = _localStore.IsDownloaded(local.Model) ? "Loading the model…" : downloading;
+            local.DownloadProgress = new Progress<double>(fraction =>
+            {
+                if (!test.IsCancellationRequested)
+                {
+                    AiTestMessage = fraction < 1 ? $"{downloading} {fraction:P0}" : "Loading the model…";
+                }
+            });
+        }
+
         try
         {
             await analyzer.TestAsync(test.Token);
@@ -326,6 +386,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             AiTestState = TestState.Passed;
             AiTestMessage = $"{SelectedProvider.Label} is ready to use.";
+            if (IsLocal)
+            {
+                RefreshLocalStatus();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -413,6 +477,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             CustomEndpoint = Keep(AiProvider.Custom) ? CustomEndpoint.Trim() : "",
             CustomModel = Keep(AiProvider.Custom) ? CustomModel.Trim() : "",
             CustomApiKey = Keep(AiProvider.Custom) ? CustomApiKey.Trim() : "",
+            LocalModel = SelectedLocalModel.Value,
             Theme = SelectedTheme.Value,
         };
     }
@@ -440,12 +505,16 @@ public sealed partial class SettingsViewModel : ObservableObject
             CustomEndpoint = settings.CustomEndpoint;
             CustomModel = settings.CustomModel;
             CustomApiKey = settings.CustomApiKey;
+            var localModel = Ai.Local.LocalModels.Resolve(settings.LocalModel);
+            SelectedLocalModel = LocalModelOptions.First(m => m.Value == localModel.Key);
             SelectedTheme = Themes.First(t => t.Value == settings.Theme);
         }
         finally
         {
             _loading = false;
         }
+
+        RefreshLocalStatus();
 
         _showAllErrors = false;
         PaperlessTestRequested = false;

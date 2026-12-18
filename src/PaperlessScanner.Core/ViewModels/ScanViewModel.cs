@@ -553,10 +553,12 @@ public sealed partial class ScanViewModel : ObservableObject
         IsAnalyzing = true;
         try
         {
-            var small = await Task.Run(() => _tools.Downscale(image, AiImageMaxSide), ct);
+            var pageImage = analyzer.WantsFullImage
+                ? image
+                : await Task.Run(() => _tools.Downscale(image, AiImageMaxSide), ct);
             var hints = new AnalysisHints(
                 CorrespondentSuggestions.ToList(), DocumentTypeSuggestions.ToList(), TagSuggestions.ToList(), fields);
-            var suggestion = (await analyzer.AnalyzeAsync(small, "image/jpeg", hints, ct)).Only(fields);
+            var suggestion = (await analyzer.AnalyzeAsync(pageImage, "image/jpeg", hints, ct)).Only(fields);
             if (ct.IsCancellationRequested)
             {
                 return;

@@ -9,6 +9,8 @@ public enum AiProvider
     OpenAi,
     Gemini,
     Custom,
+    // Tesseract OCR plus a small llama.cpp model, all on this computer.
+    Local,
 }
 
 // Which document details the AI is allowed to fill in.
@@ -60,6 +62,7 @@ public sealed record AppSettings
     public const string DefaultClaudeModel = "claude-opus-5-5";
     public const string DefaultOpenAiModel = "gpt-4o-mini";
     public const string DefaultGeminiModel = "gemini-2.5-pro";
+    public const string DefaultLocalModel = "medium"; // A key in LocalModels.Catalog.
 
     // Paperless-ngx
     public string PaperlessUrl { get; init; } = "";
@@ -82,6 +85,7 @@ public sealed record AppSettings
     public string CustomEndpoint { get; init; } = "";
     public string CustomModel { get; init; } = "";
     public string CustomApiKey { get; init; } = "";
+    public string LocalModel { get; init; } = DefaultLocalModel;
 
     // Scanning (remembered from the scan page)
     public string LastScannerId { get; init; } = "";

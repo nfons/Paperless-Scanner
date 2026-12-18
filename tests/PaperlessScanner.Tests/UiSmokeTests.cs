@@ -86,6 +86,13 @@ public class UiSmokeTests
         window.Height = 800;
         settingsPage.SuggestTags = true;
 
+        // The local provider shows its model choice and whether Tesseract is installed; no network test here.
+        settingsPage.SelectedProvider = settingsPage.Providers.Single(p => p.Value == AiProvider.Local);
+        Assert.True(settingsPage.IsLocal);
+        window.Height = 1700;
+        Capture(window, $"2d-settings-local-{theme}");
+        window.Height = 800;
+
         settingsPage.SelectedProvider = settingsPage.Providers.Single(p => p.Value == AiProvider.OpenAi);
         settingsPage.SaveCommand.Execute(null);
         Assert.Equal("Enter your OpenAI API key.", settingsPage.SaveError);

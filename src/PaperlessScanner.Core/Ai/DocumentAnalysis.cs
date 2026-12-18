@@ -46,6 +46,10 @@ public interface IDocumentAnalyzer
 
     // Checks the key, endpoint and model without spending tokens. Throws AiException on failure.
     Task TestAsync(CancellationToken ct = default);
+
+    /* True when the analyzer should get the page at full resolution instead of a downscaled copy.
+       Cloud vision models have size limits; local OCR reads small print better with every pixel. */
+    bool WantsFullImage => false;
 }
 
 public interface IDocumentAnalyzerFactory
@@ -54,12 +58,19 @@ public interface IDocumentAnalyzerFactory
     IDocumentAnalyzer? Create(AppSettings settings);
 }
 
-public sealed class DocumentAnalyzerFactory(HttpClient http) : IDocumentAnalyzerFactory
+public sealed class DocumentAnalyzerFactory(HttpClient http, Local.LocalLlmEngine? localEngine = null, Local.LocalModelStore? localStore = null) : IDocumentAnalyzerFactory
 {
     public const string OpenAiBaseUrl = "https://api.openai.com/v1";
 
+    /* One engine for the app's lifetime: it keeps the model loaded between scans. Created lazily
+       so tests and cloud-only setups never touch the native llama.cpp library. */
+    private readonly Lazy<Local.LocalLlmEngine> _localEngine = new(() => localEngine ?? new Local.LocalLlmEngine());
+    private readonly Local.LocalModelStore _localStore = localStore ?? new Local.LocalModelStore();
+
     public IDocumentAnalyzer? Create(AppSettings settings) => settings.AiProvider switch
     {
+        AiProvider.Local =>
+            new LocalLlmAnalyzer(_localEngine.Value, _localStore, Local.LocalModels.Resolve(settings.LocalModel)),
         AiProvider.Claude when settings.ClaudeApiKey.Trim().Length > 0 =>
             new ClaudeAnalyzer(http, settings.ClaudeApiKey,
                 OrDefault(settings.ClaudeModel, AppSettings.DefaultClaudeModel)),
