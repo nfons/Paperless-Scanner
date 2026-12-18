@@ -1,406 +1,433 @@
-#:package Microsoft.ML.Tokenizers@3.0.0
+#:package LLamaSharp@0.30.0
+#:package LLamaSharp.Backend.Cpu@0.30.0
+#:project ../src/PaperlessScanner.Core/PaperlessScanner.Core.csproj
+#:property PublishAot=false
 
-/* Debug script: summarizes a text document with the Hugging Face model arnir0/Tiny-LLM.
+/* Debug script: runs the app's document-analysis prompt over a text document (for example the
+   output of Ocr.cs) with a small language model that runs entirely on this machine via llama.cpp.
+
+   The prompt is the one PaperlessScanner.Core sends to Claude, OpenAI and Gemini
+   (AnalysisPrompt.System + AnalysisPrompt.Build), so the model is asked for the same JSON the app
+   expects: title, date, correspondent, document_type and tags. The reply is then run through the
+   app's SuggestionParser and the parsed fields are shown. The one difference from the app is that
+   the model sees OCR text here instead of the page image.
+
+   Everything runs locally. The only network access is a one-time download of the model file
+   into ~/Library/Application Support/PaperlessScanner/models (%LOCALAPPDATA%\PaperlessScanner\models
+   on Windows). Inference loads that file in-process; no text is ever sent anywhere.
+   Set PAPERLESS_OFFLINE=1 to refuse even the download and fail if a model is missing.
 
    Run from the repository root:
-     dotnet run debug/Summarize.cs -- path/to/document.txt
+     dotnet run debug/Summarize.cs -- debug/scan.txt
      dotnet run debug/Summarize.cs -- "Some text to summarize"
-     type document.txt | dotnet run debug/Summarize.cs
+     dotnet run debug/Ocr.cs -- debug/ocrtest.jpg --raw | dotnet run debug/Summarize.cs
+     dotnet run debug/Summarize.cs -- --model xsmall --download-only
 
-   Options: --max-tokens 80  --temperature 0.7  --top-k 40  --seed 1
+   Options:
+     --model <preset|path>  Which model to use (default: medium)
+                              xsmall = HuggingFaceTB/SmolLM2-360M, ~390 MB. A base model, not
+                                       instruction-tuned, so it gets the same prompt as plain text
+                                       followed by an opening "{" and continues from there.
+                              small  = Qwen2.5 0.5B Instruct, ~490 MB, fast, rougher summaries
+                              medium = Qwen2.5 1.5B Instruct, ~1.1 GB, better summaries
+                              or the path to any .gguf file (assumed to take ChatML prompts;
+                              add --plain for a base model that just continues text)
+     --download-only        Fetch the model into the local models folder and exit
+     --max-tokens <n>       Longest reply to generate (default 300)
+     --temperature <t>      0 = deterministic, higher = more varied (default 0.2)
+     --prompt <text>        Replace the app's user-turn instruction with your own (the system
+                            prompt from Core is kept)
+     --plain                Treat a custom .gguf as a base model (no chat template)
+     --raw                  Print only the model's reply, no progress, stats or parsed fields */
 
-   The model (26 MB) is downloaded on first run to
-   %LOCALAPPDATA%/PaperlessScanner/models/Tiny-LLM. It is a one-layer Llama model, small
-   enough that the whole forward pass is written out below; no native libraries needed. */
-
-using System.Buffers.Binary;
-using System.Numerics;
+using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
-using Microsoft.ML.Tokenizers;
+using LLama;
+using LLama.Common;
+using LLama.Native;
+using LLama.Sampling;
+using PaperlessScanner.Core.Ai;
 
-const string Repo = "https://huggingface.co/arnir0/Tiny-LLM/resolve/main/";
-const int ContextLength = 1024;
-const int Eos = 2;
-
-// Arguments
-var maxTokens = 80;
-var temperature = 0.7f;
-var topK = 40;
-int? seed = null;
-var inputParts = new List<string>();
-for (var i = 0; i < args.Length; i++)
+var opts = Options.Parse(args);
+if (opts is null)
 {
-    switch (args[i])
-    {
-        case "--max-tokens": maxTokens = int.Parse(args[++i]); break;
-        case "--temperature": temperature = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
-        case "--top-k": topK = int.Parse(args[++i]); break;
-        case "--seed": seed = int.Parse(args[++i]); break;
-        case "-h" or "--help":
-            Console.WriteLine("Usage: dotnet run debug/Summarize.cs -- <file or text> [--max-tokens N] [--temperature T] [--top-k K] [--seed S]");
-            return 0;
-        default: inputParts.Add(args[i]); break;
-    }
+    Console.Error.WriteLine("usage: dotnet run debug/Summarize.cs -- <file or text> [--model xsmall|small|medium|path] [--download-only] [--max-tokens N] [--temperature T] [--prompt text] [--plain] [--raw]");
+    return 2;
 }
 
-// Input: a file path, literal text, or stdin.
-string text;
-if (inputParts.Count == 1 && File.Exists(inputParts[0]))
+var spec = Models.Describe(opts.Model, opts.Plain);
+if (spec is null)
 {
-    text = File.ReadAllText(inputParts[0]);
+    Console.Error.WriteLine($"Model not found: {opts.Model}. Pass a .gguf file path, or one of: {string.Join(", ", Models.PresetNames)}.");
+    return 1;
 }
-else if (inputParts.Count > 0)
+
+var modelPath = await Models.EnsureLocalAsync(spec, quiet: opts.Raw);
+if (modelPath is null)
 {
-    text = string.Join(' ', inputParts);
+    return 1;
 }
-else if (Console.IsInputRedirected)
+
+if (opts.DownloadOnly)
 {
-    text = Console.In.ReadToEnd();
+    Console.Error.WriteLine($"Model ready at {modelPath}");
+    return 0;
 }
-else
+
+var text = ReadInput(opts.Input);
+if (text is null)
 {
     Console.Error.WriteLine("Give a file path or some text, or pipe text in. --help shows the options.");
     return 1;
 }
 
-text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+text = NormalizeWhitespace(text);
 if (text.Length == 0)
 {
     Console.Error.WriteLine("The input is empty.");
     return 1;
 }
 
-// Model files
-var modelDir = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PaperlessScanner", "models", "Tiny-LLM");
-Directory.CreateDirectory(modelDir);
-using (var http = new HttpClient())
+if (!opts.Raw)
 {
-    foreach (var name in new[] { "tokenizer.model", "model.safetensors" })
-    {
-        var path = Path.Combine(modelDir, name);
-        if (File.Exists(path))
-        {
-            continue;
-        }
-
-        Console.Error.WriteLine($"Downloading {name}...");
-        var bytes = await http.GetByteArrayAsync(Repo + name);
-        await File.WriteAllBytesAsync(path + ".part", bytes);
-        File.Move(path + ".part", path, overwrite: true);
-    }
+    Console.Error.WriteLine($"Model:  {spec.Name} ({Path.GetFileName(modelPath)}, {spec.Context} token context)");
+    Console.Error.WriteLine($"Local:  {modelPath}");
+    Console.Error.WriteLine($"Input:  {text.Length} chars");
 }
 
-LlamaTokenizer tokenizer;
-using (var stream = File.OpenRead(Path.Combine(modelDir, "tokenizer.model")))
-{
-    tokenizer = LlamaTokenizer.Create(stream, addBeginOfSentence: true, addEndOfSentence: false);
-}
+// llama.cpp is chatty on stderr; keep that noise out of the debug output.
+NativeLogConfig.llama_log_set((_, _) => { });
 
-var model = TinyLlama.Load(Path.Combine(modelDir, "model.safetensors"));
-
-/* The model only continues text, so the "summary" is whatever it writes after a cue.
-   Long documents are cut to fit the 1024-token context. */
-const string Cue = "\n\nIn summary,";
-var cueIds = tokenizer.EncodeToIds(Cue, addBeginningOfSentence: false, addEndOfSentence: false);
-var docIds = tokenizer.EncodeToIds(text).ToList();
-var room = ContextLength - maxTokens - cueIds.Count;
-if (room < 16)
+var modelParams = new ModelParams(modelPath)
 {
-    Console.Error.WriteLine($"--max-tokens is too large for the model's {ContextLength}-token context.");
+    ContextSize = (uint)spec.Context,
+    GpuLayerCount = 99, // Uses Metal on Apple Silicon; harmless on machines without a GPU backend.
+};
+
+var sw = Stopwatch.StartNew();
+using var weights = await LLamaWeights.LoadFromFileAsync(modelParams);
+var loadTime = sw.Elapsed;
+
+// Long documents are cut so the prompt and the answer both fit in the model's context.
+var overhead = 400; // system prompt, instructions and chat markup
+var room = spec.Context - opts.MaxTokens - overhead;
+if (room < 32)
+{
+    Console.Error.WriteLine($"--max-tokens {opts.MaxTokens} leaves no room for input in a {spec.Context}-token context.");
     return 1;
 }
 
-if (docIds.Count > room)
+var tokenCount = weights.Tokenize(text, add_bos: false, special: false, Encoding.UTF8).Length;
+if (tokenCount > room)
 {
-    Console.Error.WriteLine($"Input is {docIds.Count} tokens; only the first {room} are used.");
-    docIds.RemoveRange(room, docIds.Count - room);
+    text = text[..(int)((long)text.Length * room / tokenCount)];
+    if (!opts.Raw)
+    {
+        Console.Error.WriteLine($"Input is {tokenCount} tokens; only the first ~{room} fit and are used.");
+    }
 }
 
-var prompt = docIds.Concat(cueIds).ToList();
-Console.Error.WriteLine($"Prompt: {prompt.Count} tokens. Generating up to {maxTokens}...");
+/* Same prompt the app sends to Claude, OpenAI and Gemini (see Core/Ai/DocumentAnalysis.cs).
+   AnalysisHints.None means no existing Paperless names are offered for reuse. */
+var systemPrompt = AnalysisPrompt.System;
+var instruction = opts.Prompt ?? AnalysisPrompt.Build(AnalysisHints.None);
 
-var random = seed is { } s ? new Random(s) : new Random();
-float[] logits = [];
-for (var i = 0; i < prompt.Count; i++)
+/* Chat models get a ChatML prompt (Qwen2.5's format), built by hand so the script doesn't depend
+   on how the SDK's template helpers behave. A base model only continues text, so it gets the same
+   system prompt, instructions and document as plain text, then an opening brace to continue from. */
+string prompt;
+string[] stops;
+var basePrefix = "";
+if (spec.Chat)
 {
-    // Only the last prompt token's scores are needed.
-    logits = model.Step(prompt[i], wantScores: i == prompt.Count - 1);
+    prompt = new StringBuilder()
+        .Append("<|im_start|>system\n").Append(systemPrompt).Append("<|im_end|>\n")
+        .Append("<|im_start|>user\n").Append(instruction).Append("\n\n---\n").Append(text).Append("\n---<|im_end|>\n")
+        .Append("<|im_start|>assistant\n")
+        .ToString();
+    stops = ["<|im_end|>", "<|endoftext|>"];
+}
+else
+{
+    basePrefix = "{";
+    prompt = systemPrompt + "\n\n" + instruction + "\n\n---\n" + text + "\n---\n\n" + basePrefix;
+    stops = ["}"]; // The reply has one object and no nested objects, so the first brace closes it.
 }
 
-var generated = new List<int>();
-var printed = "";
-Console.Write("In summary, ");
-while (generated.Count < maxTokens)
+var executor = new StatelessExecutor(weights, modelParams);
+var inference = new InferenceParams
 {
-    var next = Sampler.Pick(logits, generated, temperature, topK, random);
-    if (next == Eos)
+    MaxTokens = opts.MaxTokens,
+    AntiPrompts = stops,
+    SamplingPipeline = new DefaultSamplingPipeline
     {
-        break;
-    }
+        Temperature = opts.Temperature,
+        Seed = 1,
+        // Base models loop easily; discourage repeating recent tokens.
+        RepeatPenalty = spec.Chat ? 1.0f : 1.3f,
+    },
+};
 
-    generated.Add(next);
-    var soFar = tokenizer.Decode(generated);
-    if (soFar.Length > printed.Length)
-    {
-        Console.Write(soFar[printed.Length..]);
-        printed = soFar;
-    }
+if (!opts.Raw)
+{
+    Console.Error.WriteLine($"Loaded in {loadTime.TotalSeconds:N1}s. Asking the model...");
+    Console.Error.WriteLine();
+}
 
-    // Stop at the end of a sentence once there is a reasonable amount of text.
-    if (generated.Count >= 25 && soFar.TrimEnd() is [.., '.' or '!' or '?'])
-    {
-        break;
-    }
+Console.Write(basePrefix);
 
-    logits = model.Step(next);
+sw.Restart();
+var reply = new StringBuilder();
+await foreach (var piece in executor.InferAsync(prompt, inference))
+{
+    reply.Append(piece);
+    Console.Write(piece);
+}
+
+var raw = reply.ToString();
+var output = basePrefix + StripStops(raw, stops).Trim();
+if (basePrefix.Length > 0 && raw.Contains('}'))
+{
+    output += "}";
+    Console.Write("}");
 }
 
 Console.WriteLine();
-return 0;
 
-static class Sampler
+if (!opts.Raw)
 {
-    // Temperature + top-k sampling, with a penalty on tokens already used so it doesn't loop.
-    public static int Pick(float[] logits, List<int> recent, float temperature, int topK, Random random)
-    {
-        var scores = (float[])logits.Clone();
-        foreach (var id in recent.TakeLast(64).Distinct())
-        {
-            scores[id] = scores[id] > 0 ? scores[id] / 1.3f : scores[id] * 1.3f;
-        }
+    Console.Error.WriteLine();
+    Console.Error.WriteLine($"Done in {sw.Elapsed.TotalSeconds:N1}s. {output.Length} chars.");
 
-        if (temperature <= 0 || topK <= 1)
-        {
-            return Array.IndexOf(scores, scores.Max());
-        }
-
-        var best = Enumerable.Range(0, scores.Length).OrderByDescending(i => scores[i]).Take(topK).ToArray();
-        var max = scores[best[0]];
-        var weights = best.Select(i => Math.Exp((scores[i] - max) / temperature)).ToArray();
-        var roll = random.NextDouble() * weights.Sum();
-        for (var i = 0; i < best.Length; i++)
-        {
-            roll -= weights[i];
-            if (roll <= 0)
-            {
-                return best[i];
-            }
-        }
-
-        return best[^1];
-    }
+    // What the app would make of this reply.
+    var suggestion = SuggestionParser.Parse(output);
+    Console.Error.WriteLine();
+    Console.Error.WriteLine("Parsed by the app's SuggestionParser:");
+    Console.Error.WriteLine($"  Title:          {suggestion.Title ?? "(none)"}");
+    Console.Error.WriteLine($"  Date:           {suggestion.Date?.ToString("yyyy-MM-dd") ?? "(none)"}");
+    Console.Error.WriteLine($"  Correspondent:  {suggestion.Correspondent ?? "(none)"}");
+    Console.Error.WriteLine($"  Document type:  {suggestion.DocumentType ?? "(none)"}");
+    Console.Error.WriteLine($"  Tags:           {(suggestion.Tags.Count > 0 ? string.Join(", ", suggestion.Tags) : "(none)")}");
 }
 
-/* arnir0/Tiny-LLM: a Llama model with one layer, hidden size 192, two attention heads
-   sharing one key/value head (head size 96), and a 1024-wide SwiGLU MLP. */
-sealed class TinyLlama
+return 0;
+
+static string? ReadInput(IReadOnlyList<string> parts)
 {
-    private const int Hidden = 192;
-    private const int Heads = 2;
-    private const int HeadDim = Hidden / Heads;
-    private const int Mlp = 1024;
-    private const int Vocab = 32000;
-    private const float NormEps = 1e-5f;
-
-    private readonly float[] _embed, _q, _k, _v, _o, _gate, _up, _down, _norm1, _norm2, _normOut, _head;
-
-    // Keys and values of every token seen so far, so each step only computes the new one.
-    private readonly List<float[]> _keys = [];
-    private readonly List<float[]> _values = [];
-
-    private TinyLlama(Dictionary<string, float[]> t)
+    if (parts.Count == 1 && File.Exists(parts[0]))
     {
-        _embed = t["model.embed_tokens.weight"];
-        _q = t["model.layers.0.self_attn.q_proj.weight"];
-        _k = t["model.layers.0.self_attn.k_proj.weight"];
-        _v = t["model.layers.0.self_attn.v_proj.weight"];
-        _o = t["model.layers.0.self_attn.o_proj.weight"];
-        _gate = t["model.layers.0.mlp.gate_proj.weight"];
-        _up = t["model.layers.0.mlp.up_proj.weight"];
-        _down = t["model.layers.0.mlp.down_proj.weight"];
-        _norm1 = t["model.layers.0.input_layernorm.weight"];
-        _norm2 = t["model.layers.0.post_attention_layernorm.weight"];
-        _normOut = t["model.norm.weight"];
-        _head = t["lm_head.weight"];
-
-        Expect(_embed, Vocab * Hidden, "embed_tokens");
-        Expect(_q, Hidden * Hidden, "q_proj");
-        Expect(_k, HeadDim * Hidden, "k_proj");
-        Expect(_v, HeadDim * Hidden, "v_proj");
-        Expect(_gate, Mlp * Hidden, "gate_proj");
-        Expect(_head, Vocab * Hidden, "lm_head");
+        return File.ReadAllText(parts[0]);
     }
 
-    private static void Expect(float[] tensor, int length, string name)
+    if (parts.Count > 0)
     {
-        if (tensor.Length != length)
+        return string.Join(' ', parts);
+    }
+
+    return Console.IsInputRedirected ? Console.In.ReadToEnd() : null;
+}
+
+// Collapses runs of blanks but keeps paragraph breaks, which help the model see structure.
+static string NormalizeWhitespace(string s)
+{
+    var paragraphs = s.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
+        .Select(p => string.Join(' ', p.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+        .Where(p => p.Length > 0);
+    return string.Join("\n\n", paragraphs);
+}
+
+static string StripStops(string s, string[] stops)
+{
+    foreach (var stop in stops)
+    {
+        var i = s.IndexOf(stop, StringComparison.Ordinal);
+        if (i >= 0)
         {
-            throw new InvalidDataException($"{name} has {tensor.Length} values, expected {length}. Is this the right model?");
+            s = s[..i];
+        }
+    }
+    return s;
+}
+
+sealed record Options(IReadOnlyList<string> Input, string Model, bool DownloadOnly, int MaxTokens, float Temperature, string? Prompt, bool Plain, bool Raw)
+{
+    public static Options? Parse(string[] args)
+    {
+        var input = new List<string>();
+        var model = "medium";
+        var maxTokens = 300;
+        var temperature = 0.2f;
+        bool downloadOnly = false, plain = false, raw = false;
+        string? customPrompt = null;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--model": model = Next(args, ref i) ?? model; break;
+                case "--download-only": downloadOnly = true; break;
+                case "--max-tokens": maxTokens = int.TryParse(Next(args, ref i), out var n) ? n : maxTokens; break;
+                case "--temperature":
+                    temperature = float.TryParse(Next(args, ref i), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : temperature;
+                    break;
+                case "--prompt": customPrompt = Next(args, ref i); break;
+                case "--plain": plain = true; break;
+                case "--raw": raw = true; break;
+                case "-h" or "--help": return null;
+                default: input.Add(args[i]); break;
+            }
+        }
+
+        return new Options(input, model, downloadOnly, maxTokens, temperature, customPrompt, plain, raw);
+    }
+
+    private static string? Next(string[] args, ref int i) => ++i < args.Length ? args[i] : null;
+}
+
+/* Name: shown to the user. Url: where the GGUF is fetched from, once. File: its name in the local
+   models folder (null when the user gave a path). Chat: true for instruction-tuned models that take
+   ChatML, false for base models that only continue text. Context: the model's token window. */
+sealed record ModelSpec(string Name, string? Url, string? File, bool Chat, int Context);
+
+static class Models
+{
+    private static readonly Dictionary<string, ModelSpec> Presets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // HuggingFaceTB/SmolLM2-360M (https://huggingface.co/HuggingFaceTB/SmolLM2-360M), the base
+        // model, in GGUF form. QuantFactory/SmolLM2-360M-GGUF is a conversion of that repo's weights;
+        // Q8_0 is near-lossless. It is not instruction-tuned, so it only continues text.
+        ["xsmall"] = new("SmolLM2-360M",
+            "https://huggingface.co/QuantFactory/SmolLM2-360M-GGUF/resolve/main/SmolLM2-360M.Q8_0.gguf",
+            "smollm2-360m-q8_0.gguf", Chat: false, Context: 8192),
+        ["small"] = new("Qwen2.5-0.5B-Instruct",
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "qwen2.5-0.5b-instruct-q4_k_m.gguf", Chat: true, Context: 8192),
+        ["medium"] = new("Qwen2.5-1.5B-Instruct",
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "qwen2.5-1.5b-instruct-q4_k_m.gguf", Chat: true, Context: 8192),
+    };
+
+    public static IEnumerable<string> PresetNames => Presets.Keys;
+
+    public static string Directory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PaperlessScanner", "models");
+
+    // A preset name, or a path to a .gguf file the user already has.
+    public static ModelSpec? Describe(string model, bool plain)
+    {
+        if (Presets.TryGetValue(model, out var preset))
+        {
+            return preset;
+        }
+
+        return System.IO.File.Exists(model)
+            ? new ModelSpec(Path.GetFileNameWithoutExtension(model), Url: null, File: Path.GetFullPath(model), Chat: !plain, Context: 4096)
+            : null;
+    }
+
+    /* Returns the path of a GGUF file on local disk, downloading a preset the first time it is used.
+       Inference never touches the network: llama.cpp maps this file into memory and runs in-process. */
+    public static async Task<string?> EnsureLocalAsync(ModelSpec spec, bool quiet)
+    {
+        var path = spec.Url is null ? spec.File! : Path.Combine(Directory, spec.File!);
+
+        if (System.IO.File.Exists(path))
+        {
+            if (!LooksLikeGguf(path))
+            {
+                Console.Error.WriteLine($"{path} is not a GGUF file. Delete it and run again to re-download.");
+                return null;
+            }
+
+            return path;
+        }
+
+        if (spec.Url is null)
+        {
+            Console.Error.WriteLine($"Model file not found: {path}");
+            return null;
+        }
+
+        if (Environment.GetEnvironmentVariable("PAPERLESS_OFFLINE") is "1" or "true")
+        {
+            Console.Error.WriteLine($"PAPERLESS_OFFLINE is set and {spec.Name} is not downloaded yet. Run once without it, or use --download-only, to fetch it into {Directory}.");
+            return null;
+        }
+
+        System.IO.Directory.CreateDirectory(Directory);
+        try
+        {
+            await DownloadAsync(spec.Url, path, quiet);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        {
+            Console.Error.WriteLine($"Couldn't download the model: {ex.Message}");
+            return null;
+        }
+
+        if (!LooksLikeGguf(path))
+        {
+            Console.Error.WriteLine($"Downloaded file at {path} is not a GGUF file. Check the URL in the preset table.");
+            System.IO.File.Delete(path);
+            return null;
+        }
+
+        return path;
+    }
+
+    // Every GGUF file starts with the ASCII magic "GGUF".
+    private static bool LooksLikeGguf(string path)
+    {
+        try
+        {
+            using var f = System.IO.File.OpenRead(path);
+            Span<byte> magic = stackalloc byte[4];
+            return f.Read(magic) == 4 && magic.SequenceEqual("GGUF"u8);
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 
-    // Reads a .safetensors file: an 8-byte header length, a JSON index, then the raw tensors.
-    public static TinyLlama Load(string path)
+    private static async Task DownloadAsync(string url, string path, bool quiet)
     {
-        var bytes = File.ReadAllBytes(path);
-        var headerLength = (int)BinaryPrimitives.ReadUInt64LittleEndian(bytes);
-        using var header = JsonDocument.Parse(bytes.AsMemory(8, headerLength));
-        var tensors = new Dictionary<string, float[]>();
-        foreach (var entry in header.RootElement.EnumerateObject())
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+
+        var total = response.Content.Headers.ContentLength;
+        if (!quiet)
         {
-            if (entry.Name == "__metadata__")
-            {
-                continue;
-            }
-
-            var dtype = entry.Value.GetProperty("dtype").GetString();
-            var offsets = entry.Value.GetProperty("data_offsets");
-            var data = bytes.AsSpan(8 + headerLength + (int)offsets[0].GetInt64(), (int)(offsets[1].GetInt64() - offsets[0].GetInt64()));
-            var values = dtype switch
-            {
-                "F16" => new float[data.Length / 2],
-                "F32" => new float[data.Length / 4],
-                _ => throw new InvalidDataException($"Tensor {entry.Name} has unsupported type {dtype}."),
-            };
-            for (var i = 0; i < values.Length; i++)
-            {
-                values[i] = dtype == "F16"
-                    ? (float)BinaryPrimitives.ReadHalfLittleEndian(data[(i * 2)..])
-                    : BinaryPrimitives.ReadSingleLittleEndian(data[(i * 4)..]);
-            }
-
-            tensors[entry.Name] = values;
+            Console.Error.WriteLine($"One-time download of {Path.GetFileName(path)} ({(total ?? 0) / 1e6:N0} MB) to {Directory} ...");
         }
 
-        return new TinyLlama(tensors);
-    }
-
-    // Feeds one token and returns the scores for the token that follows it.
-    public float[] Step(int token, bool wantScores = true)
-    {
-        var position = _keys.Count;
-        var x = _embed.AsSpan(token * Hidden, Hidden).ToArray();
-
-        // Attention
-        var h = RmsNorm(x, _norm1);
-        var q = MatVec(_q, Hidden, h);
-        var k = MatVec(_k, HeadDim, h);
-        var v = MatVec(_v, HeadDim, h);
-        Rotate(k, position);
-        _keys.Add(k);
-        _values.Add(v);
-
-        var attended = new float[Hidden];
-        var scores = new float[position + 1];
-        for (var head = 0; head < Heads; head++)
+        var temp = path + ".part";
+        await using (var source = await response.Content.ReadAsStreamAsync())
+        await using (var target = System.IO.File.Create(temp))
         {
-            var qh = q.AsSpan(head * HeadDim, HeadDim);
-            Rotate(qh, position);
-            var max = float.NegativeInfinity;
-            for (var j = 0; j <= position; j++)
+            var buffer = new byte[1 << 20];
+            long done = 0;
+            var lastReport = Stopwatch.StartNew();
+            int read;
+            while ((read = await source.ReadAsync(buffer)) > 0)
             {
-                scores[j] = Dot(qh, _keys[j]) / MathF.Sqrt(HeadDim);
-                max = MathF.Max(max, scores[j]);
-            }
-
-            var sum = 0f;
-            for (var j = 0; j <= position; j++)
-            {
-                scores[j] = MathF.Exp(scores[j] - max);
-                sum += scores[j];
-            }
-
-            var outHead = attended.AsSpan(head * HeadDim, HeadDim);
-            for (var j = 0; j <= position; j++)
-            {
-                var weight = scores[j] / sum;
-                var vj = _values[j];
-                for (var d = 0; d < HeadDim; d++)
+                await target.WriteAsync(buffer.AsMemory(0, read));
+                done += read;
+                if (!quiet && total is { } t && lastReport.Elapsed.TotalSeconds >= 2)
                 {
-                    outHead[d] += weight * vj[d];
+                    Console.Error.Write($"\r  {done * 100 / t,3}%  {done / 1e6:N0} / {t / 1e6:N0} MB");
+                    lastReport.Restart();
                 }
             }
         }
 
-        Add(x, MatVec(_o, Hidden, attended));
-
-        // MLP: down(silu(gate(h)) * up(h))
-        h = RmsNorm(x, _norm2);
-        var gate = MatVec(_gate, Mlp, h);
-        var up = MatVec(_up, Mlp, h);
-        for (var i = 0; i < Mlp; i++)
+        if (!quiet)
         {
-            gate[i] = gate[i] / (1 + MathF.Exp(-gate[i])) * up[i];
+            Console.Error.WriteLine("\r  100%  done.                          ");
         }
 
-        Add(x, MatVec(_down, Hidden, gate));
-
-        return wantScores ? MatVec(_head, Vocab, RmsNorm(x, _normOut)) : [];
-    }
-
-    // Rotary position embedding, in the half-split layout the Hugging Face Llama code uses.
-    private static void Rotate(Span<float> x, int position)
-    {
-        var half = x.Length / 2;
-        for (var i = 0; i < half; i++)
-        {
-            var angle = position * MathF.Pow(10000f, -2f * i / x.Length);
-            var (sin, cos) = MathF.SinCos(angle);
-            var (a, b) = (x[i], x[i + half]);
-            x[i] = a * cos - b * sin;
-            x[i + half] = b * cos + a * sin;
-        }
-    }
-
-    private static float[] RmsNorm(float[] x, float[] weight)
-    {
-        var scale = 1f / MathF.Sqrt(Dot(x, x) / x.Length + NormEps);
-        var result = new float[x.Length];
-        for (var i = 0; i < x.Length; i++)
-        {
-            result[i] = x[i] * scale * weight[i];
-        }
-
-        return result;
-    }
-
-    // weights is rows x columns, row-major, where columns = x.Length.
-    private static float[] MatVec(float[] weights, int rows, ReadOnlySpan<float> x)
-    {
-        var result = new float[rows];
-        for (var r = 0; r < rows; r++)
-        {
-            result[r] = Dot(weights.AsSpan(r * x.Length, x.Length), x);
-        }
-
-        return result;
-    }
-
-    private static void Add(float[] target, float[] delta)
-    {
-        for (var i = 0; i < target.Length; i++)
-        {
-            target[i] += delta[i];
-        }
-    }
-
-    private static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
-    {
-        var sum = Vector<float>.Zero;
-        var i = 0;
-        for (; i <= a.Length - Vector<float>.Count; i += Vector<float>.Count)
-        {
-            sum += new Vector<float>(a[i..]) * new Vector<float>(b[i..]);
-        }
-
-        var total = Vector.Sum(sum);
-        for (; i < a.Length; i++)
-        {
-            total += a[i] * b[i];
-        }
-
-        return total;
+        System.IO.File.Move(temp, path, overwrite: true);
     }
 }
