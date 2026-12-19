@@ -157,6 +157,8 @@ The same builds are available as `make` targets: `make publish-windows`, and on 
 dotnet publish src/PaperlessScanner -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/win-x64
 ```
 
+The Windows exe carries everything the Local LLM provider needs (Tesseract, its English data and llama.cpp). On first launch it unpacks its contents to `%TEMP%\.net\paperless-scanner\` and runs from there; `PaperlessScanner.csproj` turns this on for every single-file publish and fails the publish if any of those files are missing.
+
 The macOS targets produce `Paperless Scanner.app` and a zip in `publish/`. Publishing a GitHub release builds the Windows and macOS packages and attaches them to the release.
 
 
