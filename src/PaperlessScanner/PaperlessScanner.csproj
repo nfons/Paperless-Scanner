@@ -22,13 +22,50 @@
     <PackageReference Include="FluentIcons.Avalonia" Version="2.1.345" />
   </ItemGroup>
 
+  <!--
+    Single-file (the Windows release): the local LLM provider finds its native files by path,
+    Tesseract under tesseract/<rid>/ and tessdata/, llama.cpp under runtimes/<rid>/native/<cpu>/,
+    all relative to AppContext.BaseDirectory. Without this, the bundler packs the DLLs into the exe
+    and extracts them to a temp folder BaseDirectory doesn't point at, and leaves tessdata loose
+    next to the exe (where the release zip doesn't include it). Extracting all content keeps the
+    published layout intact and makes BaseDirectory that extraction folder.
+  -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+  </PropertyGroup>
+
   <!-- PaperlessScanner.Core bundles Tesseract for every platform (it is built without a runtime
-       identifier). A platform-specific publish only needs its own copy, so drop the others. -->
-  <Target Name="PruneForeignTesseractNatives" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+       identifier) and LLamaSharp copies llama.cpp for every platform as plain content. A
+       platform-specific publish only needs its own copies, so drop the others. -->
+  <Target Name="PruneForeignNatives" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+    <!-- RelativePath mixes separators (LLamaSharp's Link gives "runtimes\\win-x64/native/..." when
+         built on macOS), so compare a copy with forward slashes only, and publish the kept files
+         under that clean path so the single-file bundle extracts them where LLamaSharp looks. -->
     <ItemGroup>
-      <_TessPublishFile Include="@(ResolvedFileToPublish)" Condition="$([System.String]::new('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('tesseract/'))" />
-      <_ForeignTessPublishFile Include="@(_TessPublishFile)" Condition="!$([System.String]::new('%(_TessPublishFile.RelativePath)').Replace('\', '/').StartsWith('tesseract/$(RuntimeIdentifier)/'))" />
-      <ResolvedFileToPublish Remove="@(_ForeignTessPublishFile)" />
+      <_PublishFileByPath Include="@(ResolvedFileToPublish)">
+        <NormalizedPath>$([System.String]::new('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').Replace('//', '/'))</NormalizedPath>
+      </_PublishFileByPath>
+      <_ForeignNativePublishFile Include="@(_PublishFileByPath)"
+                                 Condition="($([System.String]::new('%(NormalizedPath)').StartsWith('tesseract/')) and !$([System.String]::new('%(NormalizedPath)').StartsWith('tesseract/$(RuntimeIdentifier)/'))) or ($([System.String]::new('%(NormalizedPath)').StartsWith('runtimes/')) and !$([System.String]::new('%(NormalizedPath)').StartsWith('runtimes/$(RuntimeIdentifier)/')))" />
+      <_KeptNativePublishFile Include="@(_PublishFileByPath)" Exclude="@(_ForeignNativePublishFile)"
+                              Condition="$([System.String]::new('%(NormalizedPath)').StartsWith('tesseract/')) or $([System.String]::new('%(NormalizedPath)').StartsWith('runtimes/'))" />
+      <ResolvedFileToPublish Remove="@(_ForeignNativePublishFile);@(_KeptNativePublishFile)" />
+      <ResolvedFileToPublish Include="@(_KeptNativePublishFile)" RelativePath="%(_KeptNativePublishFile.NormalizedPath)" />
     </ItemGroup>
+  </Target>
+
+  <!-- Fail the publish, rather than ship an app whose local LLM provider can't start, when the
+       bundled Tesseract, its language data or llama.cpp didn't make it into the output. -->
+  <Target Name="VerifyBundledLocalLlm" AfterTargets="PruneForeignNatives"
+          Condition="$(RuntimeIdentifier.StartsWith('win-')) or $(RuntimeIdentifier.StartsWith('osx-'))">
+    <ItemGroup>
+      <_KeptPublishFile Include="@(_PublishFileByPath)" Exclude="@(_ForeignNativePublishFile)" />
+      <_BundledTessLibrary Include="@(_KeptPublishFile)" Condition="$([System.String]::new('%(NormalizedPath)').StartsWith('tesseract/$(RuntimeIdentifier)/'))" />
+      <_BundledTessdata Include="@(_KeptPublishFile)" Condition="'%(NormalizedPath)' == 'tessdata/eng.traineddata'" />
+      <_BundledLlama Include="@(_KeptPublishFile)" Condition="$([System.String]::new('%(NormalizedPath)').StartsWith('runtimes/$(RuntimeIdentifier)/')) and ('%(Filename)' == 'llama' or '%(Filename)' == 'libllama')" />
+    </ItemGroup>
+    <Error Condition="'$(SkipTesseractNatives)' != 'true' and '@(_BundledTessLibrary)' == ''" Text="Publish for $(RuntimeIdentifier) has no Tesseract libraries under tesseract/$(RuntimeIdentifier)/. Check the AcquireTesseractNatives target in PaperlessScanner.Core.csproj." />
+    <Error Condition="'$(SkipTesseractNatives)' != 'true' and '@(_BundledTessdata)' == ''" Text="Publish for $(RuntimeIdentifier) is missing tessdata/eng.traineddata." />
+    <Error Condition="'@(_BundledLlama)' == ''" Text="Publish for $(RuntimeIdentifier) has no llama.cpp library under runtimes/$(RuntimeIdentifier)/ (from LLamaSharp.Backend.Cpu)." />
   </Target>
 </Project>
