@@ -3,236 +3,303 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Paperless Scanner Documentation</title>
+  <title>Paperless Scanner – scan straight into Paperless-ngx</title>
+  <meta name="description" content="A desktop app for Windows and macOS that scans documents, fills in their details with AI, and uploads them to Paperless-ngx in one step." />
+  <link rel="icon" href="images/icon.ico" />
   <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
-  <header class="brand">
-    <div class="brand-inner">
-      <div>
-        <h1>Paperless Scanner</h1>
-        <p class="tagline">Scan documents and upload to Paperless-ngx in one seamless workflow.</p>
-      </div>
-      <div class="badges">
-        <span class="badge">Cross‑platform (SOON)</span>
-        <span class="badge">GUI</span>
-        <span class="badge">GPLv3</span>
-      </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="logo" href="#top">
+        <img src="images/icon.ico" alt="" width="28" height="28" />
+        <span>Paperless Scanner</span>
+      </a>
+      <nav class="topnav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#ai">AI suggestions</a>
+        <a href="#install">Install</a>
+        <a href="#docs">Docs</a>
+        <a class="btn btn-small" href="https://github.com/nfons/Paperless-Scanner">GitHub</a>
+      </nav>
     </div>
   </header>
 
-  <div class="layout">
-    <aside class="sidebar">
-      <nav aria-label="Sections">
-        <ul>
-          <li><a href="#overview" class="active">Overview</a></li>
-          <li><a href="#installation">Installation</a></li>
-          <li><a href="https://github.com/nfons/Paperless-Scanner/releases">Releases</a> </li>
-          <li><a href="#usage">Usage</a></li>
-          <li><a href="#configuration">Configuration</a></li>
-          <li><a href="#scanners">Supported Scanners</a></li>
-          <li><a href="#troubleshooting">Troubleshooting</a></li>
-          <li><a href="#contributing">Contributing</a></li>
-          <li><a href="#license">License</a></li>
-        </ul>
-      </nav>
-    </aside>
-
-    <main class="content">
-      <section id="overview">
-        <h2>Overview</h2>
-        <p>
-          A desktop application that streamlines the process of scanning documents and uploading them to Paperless‑ngx. Tired of scanning, logging in, uploading, and cleaning up? This app does it all in one workflow.
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">For Windows and macOS · Free and open source</p>
+        <h1>Scan straight into Paperless-ngx.</h1>
+        <p class="lead">
+          Pick your scanner, press Scan, check the details an AI filled in, and upload.
+          No signing in to Paperless, no uploading by hand, no scans left lying around.
         </p>
-        <div class="image-row">
+        <div class="hero-actions">
+          <a class="btn btn-primary" id="download-btn" href="https://github.com/nfons/Paperless-Scanner/releases/latest">Download</a>
+          <a class="btn" href="https://github.com/nfons/Paperless-Scanner">View on GitHub</a>
+        </div>
+        <p class="release-note" id="release-note">Latest release on GitHub.</p>
+      </div>
+      <figure class="hero-shot">
+        <picture>
+          <source srcset="images/scan-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="images/scan.png" width="1200" height="800"/>
+        </picture>
+      </figure>
+    </section>
+
+    <section class="band" id="workflow">
+      <div class="band-inner">
+        <h2>From paper to Paperless in one window</h2>
+        <p class="section-lead">
+          I got tired of scanning a document, saving it to my computer, opening Paperless-ngx in a browser, uploading the file, and filling in the details. Paperless Scanner does all that in one step.
+        </p>
+        <div class="compare">
           <figure>
-            <img src="images/diagram.png" alt="Before diagram" />
+            <img src="images/diagram.png" alt="Workflow without Paperless Scanner" loading="lazy" />
             <figcaption>Before</figcaption>
           </figure>
           <figure>
-            <img src="images/scanner-diagram.png" alt="After diagram" />
+            <img src="images/scanner-diagram.png" alt="Workflow with Paperless Scanner" loading="lazy" />
             <figcaption>After</figcaption>
           </figure>
         </div>
+      </div>
+    </section>
 
+    <!-- Features -->
+    <section class="band" id="features">
+      <div class="band-inner">
+        <h2>Features</h2>
         <div class="feature-grid">
-          <div class="card">
-            <h3>One‑Click Scanning</h3>
-            <p>Scan documents directly with a simple button click.</p>
-          </div>
-          <div class="card">
-            <h3>AI Filenames</h3>
-            <p>Smart suggestions using OpenAI or Google Gemini.</p>
-          </div>
-          <div class="card">
-            <h3>Paperless‑ngx Upload</h3>
-            <p>Send documents with proper metadata in seconds.</p>
-          </div>
-          <div class="card">
-            <h3>Auto Scanner Detection</h3>
-            <p>Find and manage available scanners automatically.</p>
-          </div>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">⎙</div>
+            <h3>Scanning that just works</h3>
+            <p>Most scanners that can connect to your computer will work with Paperless-Scanner.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">▤</div>
+            <h3>Check before you send</h3>
+            <p>Preview every page, rotate or remove pages, and scan more pages into the same document. This has most of the functionality you need.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">✦</div>
+            <h3>AI-filled details</h3>
+            <p>An AI model reads the first page and suggests a title, date, correspondent, document type and tags. Use Claude, OpenAI, Gemini, your own server, or a model that runs entirely on your computer.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">⇪</div>
+            <h3>Direct upload</h3>
+            <p>Details go to Paperless-ngx with the document. Correspondents, document types and tags that don't exist yet are created for you.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">⎘</div>
+            <h3>Existing files too</h3>
+            <p>Can also upload existing docs from your computer.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">⚙</div>
+            <h3>Open source</h3>
+            <p>Released under the GNU GPL v3. The code is on GitHub, and contributions are welcome.</p>
         </div>
+      </div>
+    </section>
 
-        <div class="screenshot-wrap">
-          <img src="images/image.png" alt="App screenshot" class="screenshot" />
+    <!-- AI -->
+    <section class="band band-alt" id="ai">
+      <div class="band-inner split">
+        <div>
+          <h2>AI suggestions, your way</h2>
+          <p class="section-lead">Pick one provider in Settings, press <strong>Test</strong>, and save. Only the first page of a document is ever sent, and only the chosen provider's key is stored.</p>
+          <table class="table">
+            <thead>
+              <tr><th>Provider</th><th>What you need</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Claude</td><td>An API key from the <a href="https://platform.claude.com/">Claude Console</a>. Default model <code>claude-opus-5-5</code>.</td></tr>
+              <tr><td>OpenAI</td><td>An API key from <a href="https://platform.openai.com/">platform.openai.com</a>. Default model <code>gpt-4o-mini</code>.</td></tr>
+              <tr><td>Google Gemini</td><td>An API key from <a href="https://aistudio.google.com/">Google AI Studio</a>. Default model <code>gemini-2.5-pro</code>.</td></tr>
+              <tr><td>Self-hosted</td><td>Any OpenAI-compatible server with a vision model, such as Ollama at <code>http://localhost:11434/v1</code>.</td></tr>
+              <tr><td>Local LLM</td><td>Nothing. The page is read with the built-in Tesseract OCR and a small Qwen2.5 model runs inside the app. Nothing leaves your computer; the model (~1.1 GB) downloads once.</td></tr>
+            </tbody>
+          </table>
+          <h3>Choose what gets filled in</h3>
+          <p>Under <strong>Details to suggest</strong>, turn title, date, correspondent, document type and tags on or off. The AI is only asked for the details that are on, and leaves the rest to you.</p>
         </div>
-      </section>
+        <figure class="shot">
+          <picture>
+            <source srcset="images/settings-dark.png" media="(prefers-color-scheme: dark)" />
+            <img src="images/settings.png" width="1200" height="1700" loading="lazy"
+                 alt="Settings page with the Paperless-ngx connection, AI provider cards and the Details to suggest toggles" />
+          </picture>
+          <figcaption>The Settings page</figcaption>
+        </figure>
+      </div>
+    </section>
 
-      <section id="installation">
-        <h2>Installation</h2>
-        <div class="grid-two">
-          <div>
-            <h3>Prerequisites</h3>
+    <!-- Install -->
+    <section class="band" id="install">
+      <div class="band-inner">
+        <h2>Install</h2>
+        <div class="install-grid">
+          <article class="card">
+            <h3>Windows</h3>
+            <p>Windows 10 or later.</p>
+            <p>Download <code>paperless-scanner-windows.zip</code>, unzip it, and run <code>paperless-scanner.exe</code>. No installer and no .NET needed.</p>
+            <a class="btn btn-primary" data-asset="windows" href="https://github.com/nfons/Paperless-Scanner/releases/latest">Download for Windows</a>
+          </article>
+          <article class="card">
+            <h3>macOS</h3>
+            <p>Apple silicon or Intel.</p>
+            <p>Download <code>paperless-scanner-macos-arm64.zip</code> (Apple silicon) or <code>paperless-scanner-macos-x64.zip</code> (Intel) and open <strong>Paperless Scanner.app</strong>.</p>
+            <p class="note">The app isn't notarized. On first launch, right-click it and choose <strong>Open</strong>. If macOS still refuses, allow it under System Settings → Privacy &amp; Security.</p>
+            <div class="btn-row">
+              <a class="btn btn-primary" data-asset="macos-arm64" href="https://github.com/nfons/Paperless-Scanner/releases/latest">Download for macOS</a>
+              <a class="btn" data-asset="macos-x64" href="https://github.com/nfons/Paperless-Scanner/releases/latest">Intel Mac</a>
+            </div>
+          </article>
+          <article class="card">
+            <h3>You'll also need</h3>
             <ul>
-              <li>Python 3.10 or higher</li>
-              <li>Windows, macOS, or Linux with a compatible scanner</li>
-              <li>Running Paperless‑ngx instance</li>
-              <li>Optional: OpenAI API key or Google Gemini API key</li>
+              <li>A scanner connected by USB (Windows) or on your network (AirScan)</li>
+              <li>A running <a href="https://docs.paperless-ngx.com/">Paperless-ngx</a> server and an API token</li>
+              <li>Optional: an AI provider for suggestions</li>
             </ul>
-          </div>
-          <div>
-            <h3>Paperless API Token</h3>
-            <ol>
-              <li>Log into your Paperless‑ngx instance</li>
-              <li>Go to Settings → Users → Your User → API Tokens</li>
-              <li>Create a token with appropriate permissions</li>
+            <a class="btn" href="https://github.com/nfons/Paperless-Scanner/releases">All releases</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Docs -->
+    <section class="band band-alt" id="docs">
+      <div class="band-inner docs">
+        <aside class="docs-nav" aria-label="Documentation">
+          <ul>
+            <li><a href="#setup">Setup</a></li>
+            <li><a href="#usage">Using the app</a></li>
+            <li><a href="#scanners">Supported scanners</a></li>
+            <li><a href="#settings-file">Settings file</a></li>
+            <li><a href="#build">Build from source</a></li>
+            <li><a href="#troubleshooting">Troubleshooting</a></li>
+            <li><a href="#contributing">Contributing</a></li>
+          </ul>
+        </aside>
+
+        <div class="docs-body">
+          <article id="setup">
+            <h2>Setup</h2>
+            <ol class="steps">
+              <li>Open <strong>Settings</strong> in the app.</li>
+              <li>Enter your Paperless-ngx <strong>server address</strong>, including <code>http://</code> or <code>https://</code>, and an <strong>API token</strong>. In Paperless-ngx, click your user name in the top right, choose <strong>My Profile</strong>, and copy the <strong>API Auth Token</strong>.</li>
+              <li>Press <strong>Test connection</strong>.</li>
+              <li>Optional: choose an <strong>AI provider</strong>, enter its key (or endpoint and model for a self-hosted server), and press <strong>Test</strong>.</li>
+              <li>Press <strong>Save changes</strong>. The app returns to the Scan page, ready to go.</li>
             </ol>
-          </div>
+            <p class="note">Upgrading from the old Python version? A <code>config.yaml</code> next to the app is imported automatically the first time it starts.</p>
+          </article>
+
+          <article id="usage">
+            <h2>Using the app</h2>
+            <ol class="steps">
+              <li>Pick your scanner in the top bar. The app remembers the last one you used.</li>
+              <li>Choose where the pages are: <strong>Flatbed</strong>, <strong>Feeder</strong> or <strong>Feeder, both sides</strong>. Resolution, color and paper size are under <strong>Quality</strong>.</li>
+              <li>Press <strong>Scan</strong>. Use <strong>Scan more pages</strong> to add to the same document.</li>
+              <li>Check the pages, and use <strong>Rotate</strong> or <strong>Remove page</strong> if needed.</li>
+              <li>Review the document details. With AI suggestions on they're filled in for you; edit anything that's off, or press <strong>Suggest</strong> to ask again.</li>
+              <li>Press <strong>Upload to Paperless</strong>.</li>
+            </ol>
+            <p>To send a file you already have, use <strong>Open file</strong> instead of scanning.</p>
+            <figure class="shot shot-inline">
+              <picture>
+                <source srcset="images/uploaded-dark.png" media="(prefers-color-scheme: dark)" />
+                <img src="images/uploaded.png" width="1200" height="800" loading="lazy"
+                     alt="The Scan page after a successful upload, ready for the next document" />
+              </picture>
+              <figcaption>After uploading, the page is ready for the next document.</figcaption>
+            </figure>
+          </article>
+
+          <article id="scanners">
+            <h2>Supported scanners</h2>
+            <p>Every scanner the app can reach appears in a single list; there is no driver to choose.</p>
+            <table class="table">
+              <thead><tr><th>Connection</th><th>Windows</th><th>macOS</th></tr></thead>
+              <tbody>
+                <tr><td>USB</td><td>WIA drivers</td><td>Untested</td></tr>
+                <tr><td>Network</td><td>AirScan / eSCL</td><td>AirScan / eSCL</td></tr>
+              </tbody>
+            </table>
+            <p>Tested on Windows with the Brother DS940DW, DS640 and RDS740D, the Epson ES50 and the HP HPPS200. Other scanners should work too. If yours doesn't show up, please <a href="https://github.com/nfons/Paperless-Scanner/issues">open an issue</a> with the model.</p>
+          </article>
+
+          <article id="settings-file">
+            <h2>Settings file</h2>
+            <table class="table">
+              <thead><tr><th>Platform</th><th>Location</th></tr></thead>
+              <tbody>
+                <tr><td>Windows</td><td><code>%APPDATA%\PaperlessScanner\settings.json</code></td></tr>
+                <tr><td>macOS</td><td><code>~/Library/Application Support/PaperlessScanner/settings.json</code></td></tr>
+              </tbody>
+            </table>
+            <p class="note">The file holds your API token and AI key in plain text, readable by your user account.</p>
+          </article>
+
+          <article id="build">
+            <h2>Build from source</h2>
+            <p>Requires the <a href="https://dotnet.microsoft.com/download">.NET 10 SDK</a>.</p>
+<pre><code>dotnet run --project src/PaperlessScanner            # run the app
+dotnet run --project src/PaperlessScanner -- --demo  # pretend scanner, no hardware needed
+dotnet test                                          # run the tests</code></pre>
+            <p>Packaging is available as <code>make</code> targets: <code>make publish-windows</code>, and on a Mac <code>make publish-macos</code>. Publishing a GitHub release builds both and attaches them to the release.</p>
+          </article>
+
+          <article id="troubleshooting">
+            <h2>Troubleshooting</h2>
+            <details>
+              <summary>The scanner isn't detected</summary>
+              <ul>
+                <li>Make sure the scanner is on and connected, then press the refresh button next to the scanner list.</li>
+                <li>Windows: check that it appears under <strong>Printers &amp; scanners</strong>, which means its WIA driver is installed.</li>
+                <li>macOS: allow the app to find devices on your local network when asked. Network scanners need AirScan/eSCL turned on.</li>
+              </ul>
+            </details>
+            <details>
+              <summary>The upload fails</summary>
+              <ul>
+                <li>Open Settings and press <strong>Test connection</strong>. The message says whether the address or the token is the problem.</li>
+                <li>Make sure the token's user is allowed to add documents.</li>
+              </ul>
+            </details>
+            <details>
+              <summary>AI suggestions don't appear</summary>
+              <ul>
+                <li>Open Settings and press <strong>Test</strong> in the AI section.</li>
+                <li>Check that at least one detail is turned on under <strong>Details to suggest</strong>.</li>
+                <li>Self-hosted: make sure the model accepts images and the endpoint ends in <code>/v1</code>.</li>
+                <li>Check that your provider account has API credit left.</li>
+              </ul>
+            </details>
+          </article>
+
+          <article id="contributing">
+            <h2>Contributing</h2>
+            <p>Contributions are welcome. Fork the repository, create a feature branch, run <code>dotnet test</code>, and open a pull request describing the change.</p>
+          </article>
         </div>
-        <h3>Configure</h3>
-        <div class="image-row">
-          <figure>
-            <img src="images/settings.png" alt="Settings screenshot" />
-            <figcaption>Settings</figcaption>
-          </figure>
-          <figure>
-            <img src="images/config.png" alt="Config screenshot" />
-            <figcaption>Config</figcaption>
-          </figure>
-        </div>
-      </section>
+      </div>
+    </section>
+  </main>
 
-      <section id="usage">
-        <h2>Usage</h2>
-        <h3>Run from source</h3>
-        <pre><code>python app.py</code></pre>
-        <ol>
-          <li>Select your scanner (if multiple are available)</li>
-          <li>Click "Scan Document"</li>
-          <li>Enter a filename or accept the AI suggestion</li>
-          <li>Click "Save" to save locally</li>
-          <li>Click "Upload to Paperless"</li>
-        </ol>
-        <h3>Build a standalone app</h3>
-        <p>For macOS packaging via py2app:</p>
-        <pre><code>python setup.py py2app</code></pre>
-        <p>Generic build (e.g., Windows/Linux) via PyInstaller:</p>
-        <pre><code>pyinstaller app.py -n paperless-scanner --icon icon.ico</code></pre>
-      </section>
-
-      <section id="configuration">
-        <h2>Configuration</h2>
-        <div class="grid-two">
-          <div class="card">
-            <h3>Paperless‑ngx</h3>
-            <ul>
-              <li><code>api_url</code>: your instance URL (http/https)</li>
-              <li><code>api_token</code>: API token (Profile → API Auth Token)</li>
-            </ul>
-          </div>
-          <div class="card">
-            <h3>AI (optional)</h3>
-            <ul>
-              <li><code>openai_api_key</code> or</li>
-              <li><code>gemini_api_key</code></li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section id="scanners">
-        <h2>Supported Scanners</h2>
-        <p>Designed to work with most scanners supported by your OS. Tested devices include:</p>
-        <div class="grid-three">
-          <div>
-            <h3>Brother</h3>
-            <ul>
-              <li>DS940DW</li>
-              <li>DS640</li>
-              <li>RDS740D</li>
-            </ul>
-          </div>
-          <div>
-            <h3>Epson</h3>
-            <ul>
-              <li>ES50</li>
-            </ul>
-          </div>
-          <div>
-            <h3>HP</h3>
-            <ul>
-              <li>HPPS200</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section id="troubleshooting">
-        <h2>Troubleshooting</h2>
-        <div class="grid-two">
-          <div>
-            <h3>Scanner not detected</h3>
-            <ul>
-              <li>Ensure your scanner is connected and powered</li>
-              <li>Verify drivers are installed (WIA/SANE/ICA as applicable)</li>
-              <li>Refresh the scanner list</li>
-            </ul>
-          </div>
-          <div>
-            <h3>Upload fails</h3>
-            <ul>
-              <li>Verify Paperless‑ngx URL and API token</li>
-              <li>Ensure the instance is reachable</li>
-              <li>Confirm token permissions</li>
-            </ul>
-          </div>
-          <div>
-            <h3>AI suggestions not working</h3>
-            <ul>
-              <li>Check your OpenAI or Gemini API key</li>
-              <li>Confirm connectivity and credits</li>
-              <li>Try switching providers</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section id="contributing">
-        <h2>Contributing</h2>
-        <ol>
-          <li>Fork the repository</li>
-          <li>Create a feature branch</li>
-          <li>Make changes</li>
-          <li>Run tests</li>
-          <li>Open a pull request</li>
-        </ol>
-      </section>
-
-      <section id="license">
-        <h2>License</h2>
-        <p>
-          Released under GPL v3. See <a href="../License.md">License.md</a> for the full text.
-        </p>
-      </section>
-
-      <footer>
-        <p>© Paperless Scanner • GPL v3</p>
-      </footer>
-    </main>
-  </div>
+  <footer class="footer">
+    <p>
+      Paperless Scanner is released under the <a href="https://github.com/nfons/Paperless-Scanner/blob/master/License.md">GNU GPL v3</a>.
+      Scanning by <a href="https://www.naps2.com/sdk">NAPS2.Sdk</a>, UI by <a href="https://avaloniaui.net/">Avalonia</a>.
+      Not affiliated with the Paperless-ngx project.
+    </p>
+  </footer>
 
   <script src="assets/main.js"></script>
 </body>
 </html>
-
