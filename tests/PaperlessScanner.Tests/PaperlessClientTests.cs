@@ -136,6 +136,10 @@ public class PaperlessClientTests
 
         var createdType = handler.Requests.Single(r => r.Method == HttpMethod.Post && r.Uri.AbsolutePath == "/api/document_types/");
         Assert.Equal("""{"name":"Invoice"}""", createdType.Body);
+
+        // Paperless (Django REST Framework) reads a body without Content-Length as empty and answers 400.
+        var createIndex = handler.Requests.IndexOf(createdType);
+        Assert.Equal(createdType.Body.Length, handler.ContentLengths[createIndex]);
         Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post && r.Uri.AbsolutePath == "/api/correspondents/");
     }
 

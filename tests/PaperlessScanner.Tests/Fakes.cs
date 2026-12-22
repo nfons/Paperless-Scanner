@@ -161,8 +161,12 @@ internal sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseM
 {
     public List<(HttpMethod Method, Uri Uri, string Body, HttpRequestMessage Request)> Requests { get; } = [];
 
+    // Content-Length as it was before the body was read here; reading buffers it and fills the length in.
+    public List<long?> ContentLengths { get; } = [];
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        ContentLengths.Add(request.Content?.Headers.ContentLength);
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
         Requests.Add((request.Method, request.RequestUri!, body, request));
         return respond(request, body);
