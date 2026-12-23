@@ -1,0 +1,33 @@
+COMMERCIAL INVOICE / RECEIPT
+
+Northwind Optical Supply Ltd. — 480 Mercer Ave, Suite 2B, Boston, MA 02110
+
+Invoice No. INV-2026-0849 _ Issue Date 2026-12-15
+PO Reference PO#7741-B9 Account ID CUST-00912Z
+Bill To Apex Imaging Labs Inc., 1920 Westlake Pkwy, Seattle,
+
+WA 98109 (Attn: M. Rivera)
+
+ITEMIZED CHARGES
+
+Code Item Description Qty Unit Total
+
+OPT-104 A5 Scanner Calibration Card (Pack of 10) 3 $18.50 $55.50
+LNS-88B_ Microfiber Optical Cleaning Kit 5 $12.00 $60.00
+DOC-310 Anti-Glare Archival Sleeve (50/box) 2 $24.75 $49.50
+Subtotal $165.00
+
+Sales Tax (8.25%) $13.61
+
+TOTAL DUE (USD) $178.61
+
+PAYMENT & VERIFICATION
+
+Method: [X] Wire /ACH [] Corporate Card [] Net-30 Check
+Remittance Ref: US89-NWOS-0042-9918-7B | Auth: OK-4410
+
+Please reference Invoice No. INV-2026-0849 on all correspondence.
+Discrepancies must be reported within 14 calendar days to billing@northwind-
+optical.example or +1 (617) 555-0194.
+
+Some cool message

@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 namespace PaperlessScanner.Core.Paperless;
@@ -228,7 +228,8 @@ public sealed class PaperlessClient(HttpClient http) : IPaperlessClient
     private async Task<int> CreateAsync(string url, string token, string resource, string name, CancellationToken ct)
     {
         using var request = CreateRequest(HttpMethod.Post, url, token, $"{resource}/");
-        request.Content = JsonContent.Create(new { name });
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(new Dictionary<string, string> { ["name"] = name }), Encoding.UTF8, "application/json");
         using var response = await SendAsync(request, url, ct).ConfigureAwait(false);
         await EnsureSuccessAsync(response, $"create \"{name}\"", ct).ConfigureAwait(false);
 
