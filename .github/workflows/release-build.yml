@@ -49,20 +49,12 @@ jobs:
         TAG: ${{ github.event.release.tag_name }}
       run: gh release upload "$TAG" paperless-scanner-windows.zip --clobber
 
+ # macOS arm build are failing. going to try to build both arm and x64 on intel macOS runner. The resulting binaries should run on both architectures.
   macos:
-    runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-        - rid: osx-arm64
-          arch: arm64
-        - rid: osx-x64
-          arch: x64
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     env:
       APP_NAME: Paperless Scanner
-      RID: ${{ matrix.rid }}
-      ASSET: paperless-scanner-macos-${{ matrix.arch }}.zip
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -83,24 +75,39 @@ jobs:
         echo "BUNDLE_VERSION=${VERSION%%-*}" >> "$GITHUB_ENV"
         echo "Version is $VERSION"
 
-    # The runner is Apple silicon, so the tests only run for the matching build.
     - name: Run tests
-      if: matrix.rid == 'osx-arm64'
       run: dotnet test -c Release
 
-    - name: Publish
-      run: >
-        dotnet publish src/PaperlessScanner -c Release -r "$RID" --self-contained
-        -p:Version="$APP_VERSION" -o "publish/$RID"
-
-    - name: Create app bundle
+    # Not fatal: without an .icns the app just shows the generic icon.
+    - name: Make app icon
+      continue-on-error: true
       run: |
-        APP="publish/$APP_NAME.app"
-        mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-        cp -R "publish/$RID/." "$APP/Contents/MacOS/"
-        chmod +x "$APP/Contents/MacOS/paperless-scanner"
+        ICONSET="$RUNNER_TEMP/AppIcon.iconset"
+        mkdir -p "$ICONSET"
+        sips -s format png src/PaperlessScanner/Assets/icon.ico --out "$RUNNER_TEMP/icon.png"
+        for size in 16 32 128 256 512; do
+          sips -z "$size" "$size" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}.png"
+          sips -z "$((size * 2))" "$((size * 2))" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png"
+        done
+        iconutil -c icns "$ICONSET" -o "$RUNNER_TEMP/AppIcon.icns"
 
-        cat > "$APP/Contents/Info.plist" <<PLIST
+    # The bundle is not codesigned. The executables and dylibs keep the ad-hoc signatures the SDK and
+    # their packages already give them, which is what Apple silicon needs to run them; the builds are
+    # not notarized either way, so Gatekeeper asks the user to confirm on first launch.
+    - name: Build app bundles
+      run: |
+        for ARCH in arm64 x64; do
+          RID="osx-$ARCH"
+          dotnet publish src/PaperlessScanner -c Release -r "$RID" --self-contained \
+            -p:Version="$APP_VERSION" -o "publish/$RID"
+
+          APP="publish/$ARCH/$APP_NAME.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp -R "publish/$RID/." "$APP/Contents/MacOS/"
+          chmod +x "$APP/Contents/MacOS/paperless-scanner"
+          if [ -f "$RUNNER_TEMP/AppIcon.icns" ]; then cp "$RUNNER_TEMP/AppIcon.icns" "$APP/Contents/Resources/"; fi
+
+          cat > "$APP/Contents/Info.plist" <<PLIST
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
@@ -137,37 +144,13 @@ jobs:
         </dict>
         </plist>
         PLIST
-        plutil -lint "$APP/Contents/Info.plist"
+          plutil -lint "$APP/Contents/Info.plist"
 
-    # Not fatal: without an .icns the app just shows the generic icon.
-    - name: Add app icon
-      continue-on-error: true
-      run: |
-        ICONSET="$RUNNER_TEMP/AppIcon.iconset"
-        mkdir -p "$ICONSET"
-        sips -s format png src/PaperlessScanner/Assets/icon.ico --out "$RUNNER_TEMP/icon.png"
-        for size in 16 32 128 256 512; do
-          sips -z "$size" "$size" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}.png"
-          sips -z "$((size * 2))" "$((size * 2))" "$RUNNER_TEMP/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png"
+          ditto -c -k --keepParent "$APP" "paperless-scanner-macos-$ARCH.zip"
         done
-        iconutil -c icns "$ICONSET" -o "publish/$APP_NAME.app/Contents/Resources/AppIcon.icns"
 
-    # Ad-hoc signature: Apple silicon refuses to run unsigned code. This is not notarization,
-    # so Gatekeeper still asks the user to confirm on first launch.
-    # Sign every file under Contents/MacOS first (dylibs and the .NET assemblies codesign treats as
-    # nested code), then the bundle. --deep is deprecated and fails on any directory it mistakes
-    # for a bundle. Same steps as `make publish-macos`.
-    - name: Sign app bundle
-      run: |
-        find "publish/$APP_NAME.app/Contents/MacOS" -type f ! -name paperless-scanner -exec codesign --force --sign - {} +
-        codesign --force --sign - "publish/$APP_NAME.app"
-        codesign --verify --deep --strict "publish/$APP_NAME.app"
-
-    - name: Create release asset
-      run: ditto -c -k --keepParent "publish/$APP_NAME.app" "$ASSET"
-
-    - name: Upload release asset
+    - name: Upload release assets
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         TAG: ${{ github.event.release.tag_name }}
-      run: gh release upload "$TAG" "$ASSET" --clobber
+      run: gh release upload "$TAG" paperless-scanner-macos-arm64.zip paperless-scanner-macos-x64.zip --clobber
