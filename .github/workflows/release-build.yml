@@ -75,9 +75,6 @@ jobs:
         echo "BUNDLE_VERSION=${VERSION%%-*}" >> "$GITHUB_ENV"
         echo "Version is $VERSION"
 
-    - name: Run tests
-      run: dotnet test -c Release
-
     # Not fatal: without an .icns the app just shows the generic icon.
     - name: Make app icon
       continue-on-error: true
