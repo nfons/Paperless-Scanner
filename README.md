@@ -62,6 +62,9 @@ Download the latest build from the [Releases](https://github.com/nfons/Paperless
 
 **IMPORTANT** The macOS builds are not notarized. On first launch, right-click the app, choose **Open**, and confirm modern macOS might still decline to open. Go to Settings > Privacy and Security and enable the app.
 
+<img src="docs/images/osxerror.png" alt="Scan page showing a three-page document with AI-suggested details" width="200"/>
+<img src="docs/images/settingfix.png" alt="Scan page showing a three-page document with AI-suggested details" width="200"/>
+
 ## Configuration
 
 1. Open **Settings** in the app.
